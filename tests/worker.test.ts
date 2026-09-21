@@ -129,7 +129,7 @@ describe('Cloudflare Worker API contract', () => {
     env = createEnv()
     const db = env.DB as unknown as D1Mock
     await request(env, '/api/setup', json({ username: 'crypto@example.com', password: 'correct horse battery staple' }))
-    expect(await hashPassword('test')).toMatch(/^pbkdf2\$/)
+    expect(await hashPassword('test')).toMatch(/^pbkdf2\$100000\$/)
     void db
   })
 

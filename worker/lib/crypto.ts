@@ -29,7 +29,8 @@ export async function secureToken(size = 32): Promise<string> {
 }
 
 export async function hashPassword(password: string): Promise<string> {
-  const iterations = 120_000
+  // Cloudflare Workers Web Crypto rejects PBKDF2 iteration counts above 100,000.
+  const iterations = 100_000
   const salt = randomBytes(16)
   const key = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveBits'])
   const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations, hash: 'SHA-256' }, key, 256)
@@ -49,7 +50,7 @@ export async function verifyPassword(password: string, stored: string): Promise<
   const expected = fromBase64Url(digestValue)
   let mismatch = actual.length ^ expected.length
   for (let i = 0; i < Math.min(actual.length, expected.length); i++) mismatch |= actual[i] ^ expected[i]
-  return { valid: mismatch === 0, needsUpgrade: iterations < 120_000 }
+  return { valid: mismatch === 0, needsUpgrade: iterations < 100_000 }
 }
 
 export async function legacyPasswordHash(password: string): Promise<string> {
