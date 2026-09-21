@@ -11,8 +11,11 @@
   "scripts": {
     "dev": "vite",
     "build": "run-p add-version type-check build-only",
+    "build:cloudflare": "run-p type-check build-only",
     "add-version": "node ./add-frontend-version.js",
     "preview": "vite preview",
+    "preview:cloudflare": "pnpm run build:cloudflare && npx --yes wrangler@latest pages dev dist",
+    "deploy:cloudflare": "pnpm run build:cloudflare && npx --yes wrangler@latest pages deploy dist --project-name ${CLOUDFLARE_PAGES_PROJECT:-sun-panel}",
     "build-only": "vite build",
     "type-check": "vue-tsc --noEmit",
     "lint": "eslint .",

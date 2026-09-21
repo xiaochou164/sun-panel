@@ -68,6 +68,33 @@ A server, NAS navigation panel, Homepage, Browser homepage.
 ## 🐳 Deployment tutorial
 [Deployment Tutorial](https://sun-panel-doc.enianteam.com/usage/quick_deploy.html)
 
+## ☁️ Cloudflare Pages
+
+The frontend can be deployed as a static Cloudflare Pages project. The existing Go service remains the API and must be hosted separately, unless you expose it behind the same hostname through a reverse proxy or Cloudflare Tunnel.
+
+### Local build
+
+```bash
+pnpm install
+pnpm run build:cloudflare
+```
+
+The generated static site is written to `dist/`. `public/_redirects` keeps the single-page application entry point available on direct navigation, while `public/_headers` adds a small baseline of security headers.
+
+### Cloudflare Pages CLI
+
+```bash
+export CLOUDFLARE_PAGES_PROJECT=sun-panel
+export VITE_GLOB_API_URL=https://panel-api.example.com/api
+pnpm run deploy:cloudflare
+```
+
+For a same-origin API, keep `VITE_GLOB_API_URL=/api`. For a separate API hostname, configure CORS on the Go service to allow the Pages hostname. Copy `.env.cloudflare.example` when you need a complete build environment template.
+
+### GitHub Actions
+
+The `Deploy Cloudflare Pages preview` workflow deploys this branch as a Pages preview. Add `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` as repository secrets, then set `CLOUDFLARE_PAGES_PROJECT` and (when needed) `VITE_GLOB_API_URL` as repository variables.
+
 ## 🍵 Donate
 
 > Open-source development is not easy. If you feel that my project has helped you, you are welcome to [donate](./doc/donate.md) or buy me a cup of tea☕ (please leave your nickname or name in the note if possible). Your support is my motivation, thank you.
