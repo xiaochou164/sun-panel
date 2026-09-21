@@ -11,6 +11,7 @@ import type { Language } from '@/store/modules/app/helper'
 import { getProviders } from '@/api/system/sso'
 import type { SsoProvider } from '@/api/system/sso'
 import { post } from '@/utils/request'
+import { getSetupStatus } from '@/api/setup'
 
 // const userStore = useUserStore()
 const authStore = useAuthStore()
@@ -22,6 +23,11 @@ const languageValue = ref<Language>(appStore.language)
 const ssoProviders = ref<SsoProvider[]>([])
 
 onMounted(async () => {
+  const setupStatus = await getSetupStatus()
+  if (setupStatus.code === 0 && setupStatus.data.needsSetup) {
+    await router.replace({ path: '/setup' })
+    return
+  }
   // Check for SSO callback token in URL hash
   const hash = window.location.hash
   if (hash.includes('?')) {

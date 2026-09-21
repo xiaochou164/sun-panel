@@ -17,6 +17,12 @@ const routes: RouteRecordRaw[] = [
   },
 
   {
+    path: '/setup',
+    name: 'setup',
+    component: () => import('@/views/setup/index.vue'),
+  },
+
+  {
     path: '/404',
     name: '404',
     component: () => import('@/views/exception/404/index.vue'),

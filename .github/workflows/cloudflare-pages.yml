@@ -1,4 +1,4 @@
-name: Deploy Cloudflare Pages preview
+name: Deploy Cloudflare Worker preview
 
 on:
   push:
@@ -12,9 +12,6 @@ permissions:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    env:
-      CLOUDFLARE_PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT || 'sun-panel' }}
-      VITE_GLOB_API_URL: ${{ vars.VITE_GLOB_API_URL || '/api' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -32,12 +29,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build static frontend
-        run: pnpm run build:cloudflare
-
-      - name: Deploy preview to Cloudflare Pages
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy dist --project-name "$CLOUDFLARE_PAGES_PROJECT" --branch "${GITHUB_REF_NAME}"
+      - name: Verify and deploy Worker
+        run: pnpm run cf:deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

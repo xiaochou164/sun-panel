@@ -18,9 +18,16 @@
     "preview:cloudflare": "pnpm run build:cloudflare && npx --yes wrangler@latest pages dev dist",
     "deploy:cloudflare": "pnpm run build:cloudflare && npx --yes wrangler@latest pages deploy dist --project-name ${CLOUDFLARE_PAGES_PROJECT:-sun-panel}",
     "build-only": "vite build",
-    "type-check": "vue-tsc --noEmit",
+    "type-check": "run-p frontend:type-check worker:type-check",
+    "frontend:type-check": "vue-tsc --noEmit",
+    "worker:type-check": "tsc -p tsconfig.worker.json --noEmit",
+    "test": "pnpm run cf:test",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
+    "cf:setup": "node scripts/cf-setup.mjs",
+    "cf:dev": "wrangler dev",
+    "cf:test": "vitest run --config vitest.worker.config.ts",
+    "cf:deploy": "pnpm run build:cloudflare && pnpm run worker:type-check && pnpm run cf:test && wrangler d1 migrations apply sun-panel-db --remote && wrangler deploy",
     "bootstrap": "pnpm install && pnpm run common:prepare",
     "common:cleanup": "rimraf node_modules && rimraf pnpm-lock.yaml",
     "common:prepare": "husky install"
@@ -29,6 +36,7 @@
     "@traptitech/markdown-it-katex": "^3.6.0",
     "@vueuse/core": "^9.13.0",
     "highlight.js": "^11.7.0",
+    "hono": "4.7.11",
     "katex": "^0.16.4",
     "markdown-it": "^13.0.1",
     "moment": "^2.29.4",
@@ -42,6 +50,7 @@
   },
   "devDependencies": {
     "@antfu/eslint-config": "^0.35.3",
+    "@cloudflare/workers-types": "^5.20260921.1",
     "@commitlint/cli": "^17.4.4",
     "@commitlint/config-conventional": "^17.4.4",
     "@iconify/vue": "^4.1.0",
@@ -66,7 +75,9 @@
     "vite": "^4.2.0",
     "vite-plugin-pwa": "^0.14.4",
     "vite-plugin-svg-icons": "^2.0.1",
-    "vue-tsc": "^1.2.0"
+    "vitest": "^2.1.8",
+    "vue-tsc": "^1.2.0",
+    "wrangler": "^4.38.0"
   },
   "lint-staged": {
     "*.{ts,tsx,vue}": [

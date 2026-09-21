@@ -1,3 +1,5 @@
 docker-compose
 kubernetes
 /service
+.github/workflows
+wrangler.jsonc

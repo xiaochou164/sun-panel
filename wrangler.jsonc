@@ -1,0 +1,32 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "sun-panel",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-09-21",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/mcp", "/uploads/*", "/custom/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "sun-panel-db",
+      "database_id": "REPLACE_WITH_D1_DATABASE_ID",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "UPLOADS",
+      "bucket_name": "sun-panel-uploads"
+    }
+  ],
+  "vars": {
+    "APP_NAME": "Sun-Panel",
+    "SESSION_TTL_SECONDS": "604800",
+    "MAX_UPLOAD_BYTES": "10485760",
+    "ALLOW_REGISTRATION": "false"
+  }
+}

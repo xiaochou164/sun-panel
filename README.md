@@ -65,35 +65,54 @@ A server, NAS navigation panel, Homepage, Browser homepage.
 
 
 
-## 🐳 Deployment tutorial
-[Deployment Tutorial](https://sun-panel-doc.enianteam.com/usage/quick_deploy.html)
+## ☁️ Cloudflare-native deployment
 
-## ☁️ Cloudflare Pages
+The Cloudflare edition is a single Worker serving Vue static assets, API routes, D1 data, and R2 uploads. It does not require the Go service, Docker, a VPS, a tunnel, or a writable production filesystem.
 
-The frontend can be deployed as a static Cloudflare Pages project. The existing Go service remains the API and must be hosted separately, unless you expose it behind the same hostname through a reverse proxy or Cloudflare Tunnel.
-
-### Local build
+### First deployment
 
 ```bash
+git clone https://github.com/hslr-s/sun-panel.git
+cd sun-panel
 pnpm install
-pnpm run build:cloudflare
+pnpm exec wrangler login
+pnpm run cf:setup
+pnpm exec wrangler secret put BOOTSTRAP_SECRET
+pnpm run cf:deploy
 ```
 
-The generated static site is written to `dist/`. `public/_redirects` keeps the single-page application entry point available on direct navigation, while `public/_headers` adds a small baseline of security headers.
+Open the Worker URL. The first visit shows Setup and creates the administrator; there is no default production password. `cf:setup` creates/checks the D1 database and R2 bucket, writes the D1 id into `wrangler.jsonc`, and applies numbered migrations.
 
-### Cloudflare Pages CLI
+### Local development and verification
 
 ```bash
-export CLOUDFLARE_PAGES_PROJECT=sun-panel
-export VITE_GLOB_API_URL=https://panel-api.example.com/api
-pnpm run deploy:cloudflare
+cp .dev.vars.example .dev.vars
+pnpm run build:cloudflare
+pnpm exec wrangler d1 migrations apply sun-panel-db --local
+pnpm run cf:dev
+pnpm run cf:test
 ```
 
-For a same-origin API, keep `VITE_GLOB_API_URL=/api`. For a separate API hostname, configure CORS on the Go service to allow the Pages hostname. Copy `.env.cloudflare.example` when you need a complete build environment template.
+`wrangler dev` uses local D1/R2 state. `pnpm run cf:deploy` stops before deployment if build, type-check, tests, or remote migration fails.
 
-### GitHub Actions
+### Secrets and settings
 
-The `Deploy Cloudflare Pages preview` workflow deploys this branch as a Pages preview. Add `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` as repository secrets, then set `CLOUDFLARE_PAGES_PROJECT` and (when needed) `VITE_GLOB_API_URL` as repository variables.
+`BOOTSTRAP_SECRET` is optional for the normal first-visit Setup flow and protects repeated bootstrap attempts when explicitly configured. `SSO_GITHUB_CLIENT_SECRET` and `SSO_GOOGLE_CLIENT_SECRET` are required only for their respective enabled providers. Generic providers use `SSO_<PROVIDER>_CLIENT_SECRET`. Never put these values in D1 or source control. Normal runtime settings are Wrangler vars or D1 settings; user configuration is stored as validated JSON in D1; uploaded binaries are stored in R2.
+
+### Legacy migration, backup and upgrade
+
+```bash
+python3 scripts/migrate-legacy.py --db service/database/database.db --uploads-dir uploads --report migration-report.json
+python3 scripts/migrate-legacy.py --db service/database/database.db --uploads-dir uploads --apply
+```
+
+The first command is a dry run. The migration is idempotent, records source mappings, reports failures by object, and uploads legacy files to R2 when `--apply` is used. Back up D1 with `wrangler d1 export sun-panel-db --remote --output backup.sql`; back up R2 with the Cloudflare R2 dashboard or `wrangler r2 object get` in a manifest-driven backup. To upgrade, pull the new code, run `pnpm run cf:setup` to apply migrations, then run `pnpm run cf:deploy`. Restore D1 with `wrangler d1 execute sun-panel-db --remote --file backup.sql` and restore each R2 object from the backup manifest.
+
+### API and compatibility
+
+The legacy `/api` method/body/response envelope is retained. Both `token` and `Authorization: Bearer` are accepted. See [CLOUDFLARE_API_CONTRACT.md](./CLOUDFLARE_API_CONTRACT.md) for the route matrix and [CLOUDFLARE_ACCEPTANCE_REPORT.md](./CLOUDFLARE_ACCEPTANCE_REPORT.md) for the verified feature/test report.
+
+The original Docker/Go implementation and its attribution remain in the repository for source compatibility and historical reference; production deployment for this edition is the Worker defined by `wrangler.jsonc`.
 
 ## 🍵 Donate
 
