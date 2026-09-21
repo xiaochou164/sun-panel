@@ -4,8 +4,8 @@
 
 - 基线提交：`eadff7611bee8534542dee7c514cb724faa75fce`
 - 功能分支：`codex/cloudflare-deploy`
-- 最终代码提交：见本报告提交前的 Git 提交记录
-- 最终验收报告提交：以 `git rev-parse HEAD` 为准
+- 最终代码提交：`cbd1ec3`（完整 SHA 可用 `git rev-parse cbd1ec3` 查询）
+- 验收报告随后作为独立文档提交；最终工作树提交以 `git rev-parse HEAD` 为准
 - 目标：将原来的 Vue + Go/Gin + SQLite + 本地上传实现迁移为 Cloudflare Workers + TypeScript/Hono + D1 + R2 + Workers Static Assets，并保持现有前端 API 和核心交互兼容。
 
 ## 2. 架构结果
