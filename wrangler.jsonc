@@ -13,7 +13,7 @@
     {
       "binding": "DB",
       "database_name": "sun-panel-db",
-      "database_id": "REPLACE_WITH_D1_DATABASE_ID",
+      "database_id": "3df72dac-de4d-4d18-b949-7a72c5d5f5bb",
       "migrations_dir": "migrations"
     }
   ],

@@ -70,6 +70,7 @@ describe('Cloudflare Worker API contract', () => {
     expect((await request(env, '/api/setup/status')).body.data.needsSetup).toBe(true)
     const setup = await request(env, '/api/setup', json({ username: 'admin@example.com', password: 'correct horse battery staple', name: 'Admin' }))
     expect(setup.body.code).toBe(0); const token = setup.body.data.token
+    expect((await request(env, '/api/setup', json({ username: 'second@example.com', password: 'another secure password' }))).body.code).toBe(1005)
     expect((await request(env, '/api/panel/itemIconGroup/getList', json({}))).body.code).toBe(1001)
     expect((await request(env, '/api/login', json({ username: 'admin@example.com', password: 'bad' }))).body.code).toBe(1003)
     const login = await request(env, '/api/login', json({ username: 'admin@example.com', password: 'correct horse battery staple' }))

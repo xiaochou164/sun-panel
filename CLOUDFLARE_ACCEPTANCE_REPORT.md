@@ -113,11 +113,13 @@ python3 scripts/migrate-legacy.py --db <legacy.db> --uploads-dir <uploads> \
 - `.dev.vars.example` 提供本地 bootstrap/SSO/mail 配置模板。
 - README 已补充 Cloudflare quickstart、首次 setup、secret、迁移、备份、升级和兼容性说明。
 - GitHub Actions 包含 lint、类型检查、Worker 测试、构建、dry-run 和受保护分支部署。
+- 已完成真实 Cloudflare 部署：`https://sun-panel.obsidian-universal-sync-staging.workers.dev`。
+- 线上 smoke check：`/`、`/api/health`、`/api/setup/status` 均返回 200；当前数据库为空，等待首次 setup。
 
 ## 8. 已知平台差异
 
 1. Cloudflare Workers 无法读取原 Go 服务所在主机的 CPU、内存、磁盘和 uptime，因此相关 API 明确返回能力关闭状态，不返回伪造指标；前端应据此隐藏 host monitor。
-2. 真实生产部署仍需要用户自己的 Cloudflare 账号、D1/R2 资源和 secrets；本地验证不代替账号级部署。
+2. 当前 Worker、D1 和 R2 已部署到授权账号；启用 SSO 前仍需配置对应 Cloudflare secrets，bootstrap secret 也建议在正式环境设置。
 3. 为兼容原有 `<img src="/uploads/...">` 直接引用方式，公开读取路径使用不可猜测的随机 R2 object key；删除、列表和元数据操作仍需认证。
 
 除以上明确平台差异外，Cloudflare Worker、D1、R2、静态资源、迁移和测试链路没有留下阻断性 TODO 或占位实现。

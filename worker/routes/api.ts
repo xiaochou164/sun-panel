@@ -5,7 +5,7 @@ import { all, countUsers, first, mapUser, run } from '../lib/db'
 import { hashPassword, secureToken, sha256, verifyPassword } from '../lib/crypto'
 import { badRequest, failure, forbidden, notFound, safeError, success, unauthorized } from '../lib/response'
 import type { requireUser } from '../services/auth'
-import { createSession, currentUserOrFailure, deleteSession, isUser, login, optionalUser, publicUser, readToken, requireAdmin } from '../services/auth'
+import { checkBootstrap, createSession, currentUserOrFailure, deleteSession, ensureFirstAdmin, isUser, login, optionalUser, publicUser, readToken, requireAdmin } from '../services/auth'
 import { createMailProvider } from '../services/mail'
 import { R2StorageService, fileUrl, safeObjectKey } from '../services/storage'
 
@@ -80,10 +80,12 @@ api.get('/health', c => success(c, { status: 'ok', runtime: 'cloudflare-workers'
 api.get('/setup/status', async c => success(c, { needsSetup: await countUsers(c.env) === 0, allowRegistration: c.env.ALLOW_REGISTRATION === 'true' }))
 
 api.post('/setup', async (c) => {
+  const bootstrapFailure = await checkBootstrap(c)
+  if (bootstrapFailure)
+    return bootstrapFailure
   const body = await jsonBody<{ username?: string; password?: string; name?: string }>(c)
   if (!body?.username || !body.password)
     return badRequest(c, 'username and password are required')
-  const { ensureFirstAdmin } = await import('../services/auth')
   const result = await ensureFirstAdmin(c.env, body.username, body.password, body.name)
   if (!isUser(result))
     return failure(c, result.code)

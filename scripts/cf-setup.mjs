@@ -19,13 +19,25 @@ try { run(['whoami']) } catch {
 let config = readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8')
 if (config.includes('REPLACE_WITH_D1_DATABASE_ID')) {
   console.log('Creating/checking D1 database sun-panel-db...')
-  let created
-  try { created = parseJsonOutput(run(['d1', 'create', 'sun-panel-db', '--json'])) } catch (error) {
-    console.error(error.stdout || error.message); process.exit(1)
+  let databases
+  try { databases = parseJsonOutput(run(['d1', 'list', '--json'])) || [] } catch (error) {
+    console.error(error.stdout || error.message)
+    process.exit(1)
   }
-  const id = created?.result?.uuid || created?.uuid
+  let existing = databases.find((database) => database.name === 'sun-panel-db')
+  if (!existing) {
+    let created
+    try {
+      created = parseJsonOutput(run(['d1', 'create', 'sun-panel-db', '--use-remote', '--binding', 'DB']))
+    } catch (error) {
+      console.error(error.stdout || error.message)
+      process.exit(1)
+    }
+    existing = created?.d1_databases?.[0]
+  }
+  const id = existing?.uuid || existing?.database_id
   if (!id) { console.error('Wrangler did not return a D1 database id. Create it and rerun cf:setup.'); process.exit(1) }
-  config = config.replace('REPLACE_WITH_D1_DATABASE_ID', id)
+  config = config.replace('REPLACE_WITH_D1_DATABASE_ID', id).replace(/\n\s*"remote": true,?/, '')
   writeFileSync(new URL('../wrangler.jsonc', import.meta.url), config)
   console.log(`Saved D1 id ${id} to wrangler.jsonc`)
 }
