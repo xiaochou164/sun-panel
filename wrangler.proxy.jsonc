@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "sun-panel-proxy",
+  "account_id": "d260152220d88e97985c2dda78be404a",
+  "main": "worker/proxy.ts",
+  "compatibility_date": "2026-09-21",
+  "workers_dev": true,
+  "routes": [
+    {
+      "pattern": "home.sundays.ink",
+      "zone_name": "sundays.ink",
+      "custom_domain": true
+    }
+  ]
+}
