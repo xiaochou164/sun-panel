@@ -19,6 +19,6 @@ export default {
       body: request.method === 'GET' || request.method === 'HEAD' ? undefined : request.body,
       redirect: 'manual',
     })
-    return fetch(upstream)
+    return fetch(upstream, { cf: { cacheTtl: 0, cacheEverything: false } })
   },
 }

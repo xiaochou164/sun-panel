@@ -7,9 +7,8 @@
   "workers_dev": true,
   "routes": [
     {
-      "pattern": "home.sundays.ink",
-      "zone_name": "sundays.ink",
-      "custom_domain": true
+      "pattern": "home.sundays.ink/*",
+      "zone_name": "sundays.ink"
     }
   ]
 }
