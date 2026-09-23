@@ -11,6 +11,7 @@ export default {
     const headers = new Headers(request.headers)
     headers.set('X-Forwarded-Host', incoming.host)
     headers.set('X-Forwarded-Proto', incoming.protocol.replace(':', ''))
+    headers.set('Origin', ORIGIN)
     headers.delete('Host')
 
     const upstream = new Request(targetUrl(request), {
