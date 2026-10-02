@@ -118,6 +118,33 @@ describe('Cloudflare Worker API contract', () => {
     const media = await request(env, fileList.body.data.list[0].src); expect(media.response.status).toBe(200)
   })
 
+  it('follows safe favicon redirects and rejects unsafe redirect targets', async () => {
+    env = createEnv()
+    const setup = await request(env, '/api/setup', json({ username: 'favicon@example.com', password: 'correct horse battery staple' }))
+    const token = setup.body.data.token
+    const originalFetch = globalThis.fetch
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url === 'https://example.com/start')
+        return new Response(null, { status: 302, headers: { Location: '/home' } })
+      if (url === 'https://example.com/home')
+        return new Response('<link rel="icon" href="/favicon.svg">', { headers: { 'Content-Type': 'text/html' } })
+      if (url === 'https://safe.example/start')
+        return new Response(null, { status: 302, headers: { Location: 'http://127.0.0.1/private' } })
+      return originalFetch(input)
+    }) as typeof fetch
+    try {
+      const followed = await request(env, '/api/panel/itemIcon/getSiteFavicon', json({ url: 'https://example.com/start' }, token))
+      expect(followed.body.code).toBe(0)
+      expect(followed.body.data.iconUrl).toBe('https://example.com/favicon.svg')
+      const unsafe = await request(env, '/api/panel/itemIcon/getSiteFavicon', json({ url: 'https://safe.example/start' }, token))
+      expect(unsafe.body.code).toBe(-1)
+    }
+    finally {
+      globalThis.fetch = originalFetch
+    }
+  })
+
   it('returns platform capability degradation without fake host metrics', async () => {
     env = createEnv()
     const monitor = await request(env, '/api/system/monitor/getAll', { method: 'POST' })

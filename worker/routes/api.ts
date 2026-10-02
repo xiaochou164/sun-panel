@@ -489,6 +489,30 @@ function isSafeExternalUrl(raw: string) {
   catch { return false }
 }
 
+const MAX_FAVICON_REDIRECTS = 5
+
+async function fetchExternalResource(url: URL, signal: AbortSignal) {
+  let current = url
+  for (let redirects = 0; redirects <= MAX_FAVICON_REDIRECTS; redirects++) {
+    const response = await fetch(current, {
+      redirect: 'manual',
+      signal,
+      headers: { Accept: 'text/html,image/*' },
+    })
+    if (response.status < 300 || response.status >= 400)
+      return { response, url: current }
+
+    const location = response.headers.get('Location')
+    if (!location || redirects === MAX_FAVICON_REDIRECTS)
+      throw new Error('too many favicon redirects')
+    const next = new URL(location, current)
+    if (!isSafeExternalUrl(next.toString()))
+      throw new Error('unsafe favicon redirect')
+    current = next
+  }
+  throw new Error('too many favicon redirects')
+}
+
 api.post('/panel/itemIcon/getSiteFavicon', async (c) => {
   const result = await currentUserOrFailure(c)
   if (result.response)
@@ -499,22 +523,22 @@ api.post('/panel/itemIcon/getSiteFavicon', async (c) => {
   const controller = new AbortController(); const timeout = setTimeout(() => controller.abort(), 5000)
   try {
     const target = new URL(body.url)
-    const response = await fetch(target, { redirect: 'manual', signal: controller.signal, headers: { Accept: 'text/html,image/*' } })
-    if (response.status >= 300 && response.status < 400)
-      return failure(c, -1, 'redirected favicon URLs are not allowed')
+    const fetched = await fetchExternalResource(target, controller.signal)
+    const response = fetched.response
+    const finalUrl = fetched.url
     const type = response.headers.get('content-type')?.split(';')[0].toLowerCase() ?? ''
     if (!type.startsWith('text/html') && !type.startsWith('image/'))
       return failure(c, -1, 'unsupported favicon content type')
-    let iconUrl = new URL('/favicon.ico', target.origin).toString()
+    let iconUrl = new URL('/favicon.ico', finalUrl.origin).toString()
     if (type.startsWith('text/html')) {
       const html = (await response.text()).slice(0, 1_000_000)
       const match = html.match(/<link[^>]+(?:rel=["'][^"']*icon[^"']*["'][^>]*href|href=["'][^"']+["'][^>]*rel=["'][^"']*icon[^"']*["'])[^>]*>/i)
       const href = match?.[0].match(/href=["']([^"']+)["']/i)?.[1]
       if (href)
-        iconUrl = new URL(href, target).toString()
+        iconUrl = new URL(href, finalUrl).toString()
     }
     else {
-      iconUrl = target.toString()
+      iconUrl = finalUrl.toString()
     }
     if (!isSafeExternalUrl(iconUrl))
       return badRequest(c, 'unsafe favicon URL')
