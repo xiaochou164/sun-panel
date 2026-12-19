@@ -42,6 +42,7 @@ const iconExt = computed(() => {
             <SvgIconOnline style="font-size: 35px;" :icon="itemIcon.text" />
           </NAvatar>
         </template>
+
       </template>
 
       <template v-else>
