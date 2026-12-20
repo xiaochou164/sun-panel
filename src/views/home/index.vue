@@ -52,6 +52,7 @@ const searchTerm = ref('')
 const viewMode = ref<Panel.GroupType>('website')
 const bookmarkTags = ref<string[]>([])
 const selectedBookmarkTag = ref('')
+const selectedBookmarkFolder = ref('')
 const bookmarkImportInput = ref<HTMLInputElement | null>(null)
 const bookmarkImporting = ref(false)
 
@@ -93,9 +94,11 @@ const filterGroups = computed<ItemGroup[]>(() => {
   const source = viewMode.value === 'website' ? websiteGroups.value : webpageGroups.value
   const keyword = searchTerm.value.trim().toLowerCase()
   const tag = selectedBookmarkTag.value
+  const folder = selectedBookmarkFolder.value
+  const scopedSource = folder ? source.filter(group => String(group.id) === folder) : source
   if (!keyword && !tag)
-    return source
-  return source
+    return scopedSource
+  return scopedSource
     .map(group => ({ ...group, items: (group.items ?? []).filter(item => {
       const matchesKeyword = !keyword || matchItem(item, keyword)
       const matchesTag = !tag || (item.tags ?? []).some(itemTag => itemTag === tag)
@@ -860,6 +863,13 @@ function handWindowIframeIdLoad() {
         </header>
 
         <div v-if="viewMode === 'webpage'" class="sp-bookmark-tools sp-glass">
+          <label class="sp-bookmark-folder-select">
+            <span>文件夹</span>
+            <select v-model="selectedBookmarkFolder">
+              <option value="">全部</option>
+              <option v-for="folder in webpageGroups" :key="folder.id" :value="String(folder.id)">{{ folder.title }}</option>
+            </select>
+          </label>
           <span class="sp-bookmark-current-tag">当前标签：{{ selectedBookmarkTag || '全部' }}</span>
           <button v-for="tag in bookmarkTags" :key="tag" type="button" class="sp-bookmark-tag" :class="{ active: selectedBookmarkTag === tag }" @click="selectedBookmarkTag = selectedBookmarkTag === tag ? '' : tag">
             {{ tag }}
@@ -1175,6 +1185,25 @@ html {
   min-height: 32px;
   padding: 4px 8px;
   border-radius: var(--sp-ui-radius-sm);
+}
+
+.sp-bookmark-folder-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--sp-bg-text-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.sp-bookmark-folder-select select {
+  max-width: 150px;
+  border: 1px solid var(--sp-bg-border);
+  border-radius: var(--sp-ui-radius-pill);
+  padding: 3px 8px;
+  color: var(--sp-bg-text);
+  background: var(--sp-control-bg);
+  font: inherit;
 }
 
 .sp-bookmark-current-tag {
