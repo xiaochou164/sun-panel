@@ -19,11 +19,16 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (!url || !/^https?:/i.test(url))
     return
   try {
-    await fetch(`${settings.base.replace(/\\/$/, '')}/api/bookmarks`, {
+    const response = await fetch(`${settings.base.replace(/\\/$/, '')}/api/bookmarks`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${settings.token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ title: tab?.title || url, url, isFavorite: true }),
     })
+    if (!response.ok)
+      throw new Error(`HTTP ${response.status}`)
+    chrome.notifications.create({ type: 'basic', iconUrl: 'icon.svg', title: 'Sun-Panel', message: '网页已保存到公开书签' })
   }
-  catch { /* Popup remains available for retry and folder/tag editing. */ }
+  catch {
+    chrome.notifications.create({ type: 'basic', iconUrl: 'icon.svg', title: 'Sun-Panel 保存失败', message: '请检查 Token 或打开插件重试' })
+  }
 })
