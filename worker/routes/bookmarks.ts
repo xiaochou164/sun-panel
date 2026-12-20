@@ -114,6 +114,8 @@ bookmarks.get('/bookmarks', async c => {
   const folderId = c.req.query('folderId')
   const tag = c.req.query('tag')?.trim()
   const query = c.req.query('q')?.trim()
+  const limit = Math.min(Math.max(integer(c.req.query('limit'), 100), 1), 200)
+  const offset = Math.max(integer(c.req.query('offset'), 0), 0)
   const clauses = ['b.user_id = ?']; const args: unknown[] = [result.user.id]
   if (!includeDeleted) clauses.push('b.deleted_at IS NULL')
   if (folderId !== undefined) { const id = integer(folderId, -1); if (id < 0) return badRequest(c, 'folderId must be an integer'); clauses.push('b.folder_id = ?'); args.push(id) }
@@ -123,10 +125,11 @@ bookmarks.get('/bookmarks', async c => {
     clauses.push('(b.title LIKE ? OR b.url LIKE ? OR b.description LIKE ? OR b.note LIKE ? OR EXISTS (SELECT 1 FROM bookmark_tags bt3 WHERE bt3.bookmark_id = b.id AND bt3.tag LIKE ?))')
     args.push(like, like, like, like, like)
   }
-  const rows = await all<Record<string, unknown>>(c.env, `SELECT b.* FROM bookmarks b WHERE ${clauses.join(' AND ')} ORDER BY b.sort, b.created_at`, ...args)
+  const rows = await all<Record<string, unknown>>(c.env, `SELECT b.* FROM bookmarks b WHERE ${clauses.join(' AND ')} ORDER BY b.sort, b.created_at, b.id LIMIT ? OFFSET ?`, ...args, limit, offset)
   const list = await Promise.all(rows.map(row => loadBookmark(c, Number(row.id), result.user.id, includeDeleted)))
+  const countRow = await first<Record<string, unknown>>(c.env, `SELECT COUNT(*) AS count FROM bookmarks b WHERE ${clauses.join(' AND ')}`, ...args)
   const legacy = c.req.query('legacy') === '1' ? await all(c.env, 'SELECT * FROM bookmark_legacy_webpage_items WHERE user_id = ? AND deleted_at IS NULL ORDER BY created_at', result.user.id) : []
-  return success(c, { list: list.filter(Boolean), count: list.length, legacy })
+  return success(c, { list: list.filter(Boolean), count: Number(countRow?.count ?? 0), limit, offset, legacy })
 })
 
 function htmlEscape(value: unknown) {
