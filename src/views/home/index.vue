@@ -9,7 +9,7 @@ import { deletes, edit as editItemApi, getListByGroupId, saveSort } from '@/api/
 import { logout } from '@/api'
 import { edit as editGroupApi, getList as getGroupList } from '@/api/panel/itemIconGroup'
 
-import { bookmarkToPanelItem, deleteBookmark, exportBookmarks, importBookmarks, listBookmarkFolders, listBookmarkTags, listBookmarks, updateBookmark, updateBookmarkFolder } from '@/api/bookmarks'
+import { bookmarkToPanelItem, createBookmarkFolder, deleteBookmark, deleteBookmarkFolder, exportBookmarks, importBookmarks, listBookmarkFolders, listBookmarkTags, listBookmarks, updateBookmark, updateBookmarkFolder } from '@/api/bookmarks'
 import { setTitle, updateLocalUserInfo } from '@/utils/cmn'
 import { useAppStore, useAuthStore, usePanelState } from '@/store'
 import { PanelPanelConfigStyleEnum, PanelStateNetworkModeEnum } from '@/enums'
@@ -548,6 +548,34 @@ function handleAddItem(itemIconGroupId?: number) {
   currentAddItenIconGroupId.value = itemIconGroupId
 }
 
+async function createBookmarkFolderFromToolbar() {
+  const name = window.prompt('请输入文件夹名称')?.trim()
+  if (!name)
+    return
+  try {
+    const response = await createBookmarkFolder({ name })
+    if (response.code !== 0)
+      throw new Error(response.msg)
+    ms.success('文件夹已创建')
+    await getList()
+  }
+  catch { ms.error('文件夹创建失败') }
+}
+
+async function removeBookmarkFolder(group: ItemGroup) {
+  if (group.groupType !== 'webpage' || Number(group.id) < 0 || !window.confirm(`确定删除文件夹“${group.title}”吗？`))
+    return
+  try {
+    const folderId = Number(group.id)
+    const response = await deleteBookmarkFolder(folderId) as { code?: number, msg?: string }
+    if (response.code !== 0)
+      throw new Error(response.msg)
+    ms.success('文件夹已删除')
+    await getList()
+  }
+  catch { ms.error('文件夹删除失败') }
+}
+
 function openRename(group: ItemGroup) {
   renameGroup.value = group
   renameTitle.value = group.title ?? ''
@@ -879,6 +907,7 @@ function handWindowIframeIdLoad() {
           <button v-for="tag in bookmarkTags" :key="tag" type="button" class="sp-bookmark-tag" :class="{ active: selectedBookmarkTag === tag }" @click="selectedBookmarkTag = selectedBookmarkTag === tag ? '' : tag">
             {{ tag }}
           </button>
+          <button v-if="isLoggedIn" type="button" class="sp-bookmark-action" @click="createBookmarkFolderFromToolbar">新建文件夹</button>
           <button type="button" class="sp-bookmark-action" :disabled="bookmarkImporting" @click="openBookmarkImport">导入</button>
           <button type="button" class="sp-bookmark-action" @click="handleBookmarkExport('json')">导出 JSON</button>
           <button type="button" class="sp-bookmark-action" @click="handleBookmarkExport('html')">导出 HTML</button>
@@ -931,6 +960,9 @@ function handWindowIframeIdLoad() {
                 </button>
                 <button type="button" class="sp-group-action" :title="$t('common.edit')" @click="openRename(group)">
                   <LineIcon name="square-pen" :size="14" />
+                </button>
+                <button v-if="viewMode === 'webpage' && Number(group.id) >= 0" type="button" class="sp-group-action is-danger" title="删除文件夹" @click="removeBookmarkFolder(group)">
+                  <LineIcon name="trash-2" :size="14" />
                 </button>
                 <button v-if="group.sortStatus" type="button" class="sp-group-action is-accent" :title="$t('common.saveSort')" @click="handleSaveSort(group)">
                   <LineIcon name="save" :size="14" />
