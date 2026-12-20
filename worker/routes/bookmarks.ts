@@ -17,6 +17,14 @@ function integer(value: unknown, fallback = 0) {
   return Number.isInteger(n) ? n : fallback
 }
 
+function validBookmarkUrl(value: string) {
+  try {
+    const parsed = new URL(value)
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+  }
+  catch { return false }
+}
+
 function tags(value: unknown): string[] | null {
   if (value === undefined)
     return null
@@ -168,8 +176,24 @@ bookmarks.post('/bookmarks/import', async c => {
   const folderIds = new Map<string, number>()
   for (const folder of folders) { const name = String(folder?.name ?? folder?.title ?? '').trim(); if (!name) continue; const existing = await first<Record<string, unknown>>(c.env, 'SELECT id FROM bookmark_folders WHERE user_id = ? AND name = ? AND deleted_at IS NULL', result.user.id, name); const id = existing ? Number(existing.id) : Number((await c.env.DB.prepare('INSERT INTO bookmark_folders (user_id, name, description, sort) VALUES (?, ?, ?, ?)').bind(result.user.id, name, String(folder.description ?? ''), integer(folder.sort)).run()).meta.last_row_id); folderIds.set(name, id) }
   let imported = 0
-  for (const entry of entries.slice(0, 10000)) { if (!entry || typeof entry.url !== 'string' || !entry.url.trim()) continue; const folderName = String(entry.folderName ?? entry.folder ?? entry.category ?? '').trim(); const input: Record<string, unknown> = { ...entry, title: entry.title ?? entry.name ?? entry.url, tags: entry.tags ?? [], folderId: entry.folderId ?? folderIds.get(folderName) }; if (folderName && !folderIds.has(folderName)) { const made = await c.env.DB.prepare('INSERT INTO bookmark_folders (user_id, name) VALUES (?, ?)').bind(result.user.id, folderName).run(); folderIds.set(folderName, Number(made.meta.last_row_id)); input.folderId = folderIds.get(folderName) } const saved = await createBookmark(c, result.user.id, input); if (!('error' in saved)) imported++ }
-  return success(c, { imported, count: imported })
+  let skipped = 0
+  let failed = 0
+  const errors: string[] = []
+  for (const entry of entries.slice(0, 10000)) {
+    if (!entry || typeof entry.url !== 'string' || !entry.url.trim()) { failed++; continue }
+    const folderName = String(entry.folderName ?? entry.folder ?? entry.category ?? '').trim()
+    const input: Record<string, unknown> = { ...entry, title: entry.title ?? entry.name ?? entry.url, tags: entry.tags ?? [], folderId: entry.folderId ?? folderIds.get(folderName) }
+    if (folderName && !folderIds.has(folderName)) {
+      const made = await c.env.DB.prepare('INSERT INTO bookmark_folders (user_id, name) VALUES (?, ?)').bind(result.user.id, folderName).run()
+      folderIds.set(folderName, Number(made.meta.last_row_id)); input.folderId = folderIds.get(folderName)
+    }
+    const existing = await first(c.env, 'SELECT id FROM bookmarks WHERE user_id = ? AND url = ? AND ((folder_id = ?) OR (folder_id IS NULL AND ? IS NULL)) AND deleted_at IS NULL', result.user.id, String(input.url).trim(), input.folderId ?? null, input.folderId ?? null)
+    if (existing) { skipped++; continue }
+    const saved = await createBookmark(c, result.user.id, input)
+    if (!('error' in saved)) imported++
+    else { failed++; if (errors.length < 20) errors.push(String(saved.error)) }
+  }
+  return success(c, { imported, skipped, failed, errors, count: imported })
 })
 
 bookmarks.get('/bookmarks/:id', async c => {
@@ -182,7 +206,7 @@ bookmarks.get('/bookmarks/:id', async c => {
 async function createBookmark(c: any, userId: number, input: Record<string, unknown>, id?: number) {
   const title = typeof input.title === 'string' ? input.title.trim() : ''
   const url = typeof input.url === 'string' ? input.url.trim() : ''
-  if (!title || title.length > 255 || !url || url.length > 2000) return { error: 'title and url are required' }
+  if (!title || title.length > 255 || !url || url.length > 2000 || !validBookmarkUrl(url)) return { error: 'title and a valid http(s) url are required' }
   const folderId = input.folderId == null ? null : integer(input.folderId, -1)
   if (folderId !== null && (folderId < 1 || !await folderBelongs(c, folderId, userId))) return { error: 'invalid folderId' }
   const tagList = tags(input.tags)
