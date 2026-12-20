@@ -44,7 +44,7 @@ const textColor = computed(() => {
       :style="{ background: itemInfo?.icon?.backgroundColor || defaultBackground }"
     >
       <div class="tile-detail-icon">
-        <ItemIcon :item-icon="itemInfo?.icon" force-background="transparent" :size="50" />
+        <ItemIcon :item-icon="itemInfo?.icon" force-background="transparent" :size="42" />
       </div>
       <div class="tile-detail-text" :style="{ color: (iconTextColor === '#ffffff') ? textColor : iconTextColor }">
         <div class="tile-detail-title">
@@ -59,7 +59,7 @@ const textColor = computed(() => {
     <!-- 极简(小)图标（APP） -->
     <div v-if="iconStyleValue !== PanelPanelConfigStyleEnum.info" class="tile-compact">
       <div class="tile-compact-surface" :style="{ background: itemInfo?.icon?.backgroundColor || 'transparent' }">
-        <ItemIcon :item-icon="itemInfo?.icon" :size="60" />
+        <ItemIcon :item-icon="itemInfo?.icon" :size="48" />
       </div>
       <div v-if="!iconTextIconHideTitle" class="tile-compact-title">
         {{ itemInfo?.title }}
