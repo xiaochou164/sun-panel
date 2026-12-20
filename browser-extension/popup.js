@@ -36,6 +36,12 @@ async function loadSettings() {
   catch { /* Folder loading is optional; saving reports the actionable error. */ }
 }
 
+$('clear-token').addEventListener('click', async () => {
+  await chrome.storage.local.remove('token')
+  $('token').value = ''
+  setStatus('已清除 Token，请重新填写。', true)
+})
+
 $('save').addEventListener('click', async () => {
   const base = $('base').value.trim().replace(/\\/$/, '')
   const token = $('token').value.trim()
