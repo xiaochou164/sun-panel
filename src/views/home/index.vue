@@ -6,6 +6,7 @@ import { AppIcon, AppStarter, BookmarkRow, EditItem } from './components'
 import { Clock, SearchBox, SystemMonitor } from '@/components/deskModule'
 import { LineIcon } from '@/components/common'
 import { deletes, edit as editItemApi, getListByGroupId, saveSort } from '@/api/panel/itemIcon'
+import { logout } from '@/api'
 import { edit as editGroupApi, getList as getGroupList } from '@/api/panel/itemIconGroup'
 
 import { bookmarkToPanelItem, deleteBookmark, exportBookmarks, importBookmarks, listBookmarkFolders, listBookmarkTags, listBookmarks, updateBookmark, updateBookmarkFolder } from '@/api/bookmarks'
@@ -664,6 +665,24 @@ function handleNetworkSelect(key: string | number) {
   ms.success(mode === PanelStateNetworkModeEnum.lan ? t('panelHome.changeToLanModelSuccess') : t('panelHome.changeToWanModelSuccess'))
 }
 
+const starterUserOptions = computed(() => [
+  { label: authStore.userInfo?.name || authStore.userInfo?.username || t('settingUserInfo.account'), key: 'account' },
+  { type: 'divider', key: 'divider' },
+  { label: t('settingUserInfo.logout'), key: 'logout' },
+])
+
+async function handleStarterUserSelect(key: string | number) {
+  if (key === 'account') {
+    settingModalShow.value = true
+    return
+  }
+  if (key !== 'logout')
+    return
+  try { await logout() } catch { /* local session is cleared even when the request is unavailable */ }
+  authStore.removeToken()
+  await router.push('/login')
+}
+
 // Bing 壁纸轮换逻辑
 let rotateTimer: any = null
 const bingImages = ref<string[]>([])
@@ -819,6 +838,18 @@ function handWindowIframeIdLoad() {
             >
               <LineIcon :name="allCollapsed ? 'maximize-2' : 'minimize-2'" :size="15" />
             </button>
+            <NDropdown
+              v-if="isLoggedIn"
+              trigger="click"
+              placement="bottom-end"
+              :options="starterUserOptions"
+              @select="handleStarterUserSelect"
+            >
+              <button type="button" class="sp-starter-user" :title="authStore.userInfo?.name || authStore.userInfo?.username || $t('settingUserInfo.account')" :aria-label="$t('settingUserInfo.account')">
+                <LineIcon name="user-round" :size="15" />
+                <span>{{ authStore.userInfo?.name || authStore.userInfo?.username }}</span>
+              </button>
+            </NDropdown>
             <button v-if="isLoggedIn" type="button" class="sp-tool-btn" :title="$t('appLauncher.title')" :aria-label="$t('appLauncher.title')" @click="settingModalShow = true">
               <LineIcon name="settings" :size="15" />
             </button>
@@ -1246,6 +1277,33 @@ html {
   align-items: center;
   gap: 2px;
   padding: 3px;
+}
+
+.sp-starter-user {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 130px;
+  height: 30px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--sp-bg-text-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+}
+
+.sp-starter-user span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sp-starter-user:hover {
+  color: var(--sp-bg-text);
+  background: var(--sp-control-bg-hover);
 }
 
 .sp-tool-btn {
