@@ -94,9 +94,15 @@ function http<T = any>(
 
   headers.token = authStore.token
   headers.lang = appStore.language
-  return method === 'GET'
-    ? request.get(url, { params, signal, onDownloadProgress }).then(successHandler, failHandler)
-    : request.post(url, params, { headers, signal, onDownloadProgress }).then(successHandler, failHandler)
+  if (method === 'GET')
+    return request.get(url, { params, signal, onDownloadProgress }).then(successHandler, failHandler)
+  if (method === 'PATCH')
+    return request.patch(url, params, { headers, signal, onDownloadProgress }).then(successHandler, failHandler)
+  if (method === 'PUT')
+    return request.put(url, params, { headers, signal, onDownloadProgress }).then(successHandler, failHandler)
+  if (method === 'DELETE')
+    return request.delete(url, { data: params, headers, signal, onDownloadProgress }).then(successHandler, failHandler)
+  return request.post(url, params, { headers, signal, onDownloadProgress }).then(successHandler, failHandler)
 }
 
 export function get<T = any>(

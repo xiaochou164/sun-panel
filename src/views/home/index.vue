@@ -8,6 +8,7 @@ import { LineIcon } from '@/components/common'
 import { deletes, edit as editItemApi, getListByGroupId, saveSort } from '@/api/panel/itemIcon'
 import { edit as editGroupApi, getList as getGroupList } from '@/api/panel/itemIconGroup'
 
+import { bookmarkToPanelItem, deleteBookmark, listBookmarkFolders, listBookmarks, updateBookmark, updateBookmarkFolder } from '@/api/bookmarks'
 import { setTitle, updateLocalUserInfo } from '@/utils/cmn'
 import { useAppStore, useAuthStore, usePanelState } from '@/store'
 import { PanelPanelConfigStyleEnum, PanelStateNetworkModeEnum } from '@/enums'
@@ -192,14 +193,61 @@ async function copyText(text: string) {
   }
 }
 
+function getBookmarkArray(data: Bookmark.ListData | Bookmark.Info[] | undefined): Bookmark.Info[] {
+  if (Array.isArray(data))
+    return data
+  return data?.list ?? data?.items ?? data?.bookmarks ?? []
+}
+
+function getFolderArray(data: Bookmark.FolderListData | Bookmark.Folder[] | undefined): Bookmark.Folder[] {
+  if (Array.isArray(data))
+    return data
+  return data?.list ?? data?.items ?? data?.folders ?? []
+}
+
+async function loadWebpageBookmarks(fallbackGroups: ItemGroup[]) {
+  try {
+    const [folderResponse, bookmarkResponse] = await Promise.all([
+      listBookmarkFolders<Common.ListResponse<Bookmark.Folder[]>>(),
+      listBookmarks<Common.ListResponse<Bookmark.Info[]>>(),
+    ])
+    if (folderResponse.code !== 0 || bookmarkResponse.code !== 0)
+      return
+    const folders = getFolderArray(folderResponse.data)
+    const bookmarks = getBookmarkArray(bookmarkResponse.data)
+    const fallbackById = new Map(fallbackGroups.map(group => [String(group.id), group]))
+    const groups = folders.map((folder, index) => {
+      const legacy = fallbackById.get(String(folder.id))
+      return {
+        ...(legacy ?? {}),
+        id: Number(folder.id),
+        title: folder.title || folder.name || String(folder.id),
+        groupType: 'webpage' as const,
+        sort: folder.sort ?? index + 1,
+        items: bookmarks
+          .filter(bookmark => String(bookmark.folderId ?? '') === String(folder.id))
+          .map(bookmark => bookmarkToPanelItem(bookmark, folder.id)),
+      }
+    })
+    const ungrouped = bookmarks.filter(bookmark => bookmark.folderId == null)
+    if (ungrouped.length)
+      groups.push({ id: -1, title: '未分类', groupType: 'webpage', sort: Number.MAX_SAFE_INTEGER, items: ungrouped.map(bookmark => bookmarkToPanelItem(bookmark)) })
+    items.value = [...items.value.filter(group => (group.groupType ?? 'website') !== 'webpage'), ...groups]
+  }
+  catch {
+    // The new API is optional during rollout; retain the itemIcon webpage fallback.
+  }
+}
+
 function getList() {
   getGroupList<Common.ListResponse<ItemGroup[]>>().then(({ code, data }) => {
     if (code === 0) {
       items.value = data.list.map(group => ({ ...group, items: group.items }))
       for (const group of items.value) {
-        if (group.id)
+        if (group.id && group.groupType !== 'webpage')
           updateItemIconGroupByNet(group.id)
       }
+      void loadWebpageBookmarks(items.value.filter(group => group.groupType === 'webpage'))
     }
   })
 }
@@ -226,24 +274,43 @@ function patchItemLocal(updated: Panel.ItemInfo) {
 
 async function togglePin(item: Panel.ItemInfo) {
   try {
+    if (viewMode.value === 'webpage' && item.bookmarkSource && item.bookmarkId != null) {
+      const nextFavorite = !Boolean(item.favorite ?? item.pinned)
+      const res = await updateBookmark(item.bookmarkId, { favorite: nextFavorite })
+      if (res.code === 0) {
+        item.favorite = nextFavorite
+        item.pinned = nextFavorite
+        ms.success(t('common.saveSuccess'))
+      }
+      else { ms.error(`${t('common.saveFail')}:${res.msg}`) }
+      return
+    }
     const res = await editItemApi<Panel.ItemInfo>({ ...item, pinned: !item.pinned })
     if (res.code === 0) {
       patchItemLocal(res.data)
       ms.success(t('common.saveSuccess'))
     }
-    else {
-      ms.error(`${t('common.saveFail')}:${res.msg}`)
-    }
+    else { ms.error(`${t('common.saveFail')}:${res.msg}`) }
   }
-  catch {
-    ms.error(t('common.networkError'))
-  }
+  catch { ms.error(t('common.networkError')) }
 }
 
 function moveToGroup(item: Panel.ItemInfo, groupId: number) {
   if (item.itemIconGroupId === groupId)
     return
-  editItemApi<Panel.ItemInfo>({ ...item, itemIconGroupId: groupId }).then(({ code, data, msg }) => {
+  if (item.bookmarkSource && item.bookmarkId != null) {
+    updateBookmark(item.bookmarkId, { folderId: groupId }).then(({ code, msg }) => {
+      if (code === 0) {
+        ms.success(t('common.editSuccess'))
+        getList()
+      }
+      else {
+        ms.error(`${t('common.editFail')}:${msg}`)
+      }
+    })
+    return
+  }
+  editItemApi<Panel.ItemInfo>({ ...item, itemIconGroupId: groupId }).then(({ code, msg }) => {
     if (code === 0) {
       ms.success(t('common.editSuccess'))
       getList()
@@ -348,7 +415,10 @@ function handleRightMenuSelect(key: string | number) {
         positiveText: t('common.confirm'),
         negativeText: t('common.cancel'),
         onPositiveClick: () => {
-          deletes([item.id as number]).then(({ code, msg }) => {
+          const request = item.bookmarkSource && item.bookmarkId != null
+            ? deleteBookmark(item.bookmarkId)
+            : deletes([item.id as number])
+          request.then(({ code, msg }) => {
             if (code === 0) {
               ms.success(t('common.deleteSuccess'))
               getList()
@@ -409,14 +479,16 @@ async function saveRename() {
   }
   renameSaving.value = true
   try {
-    const res = await editGroupApi<Panel.ItemIconGroup>({
-      id: group.id,
-      icon: group.icon ?? '',
-      title,
-      description: group.description ?? '',
-      groupType: group.groupType ?? 'website',
-      sort: group.sort,
-    })
+    const res = group.groupType === 'webpage' && Number(group.id) > 0
+      ? await updateBookmarkFolder<Bookmark.Folder>(group.id as number, { name: title, description: group.description ?? '', sort: group.sort })
+      : await editGroupApi<Panel.ItemIconGroup>({
+          id: group.id,
+          icon: group.icon ?? '',
+          title,
+          description: group.description ?? '',
+          groupType: group.groupType ?? 'website',
+          sort: group.sort,
+        })
     if (res.code === 0) {
       ms.success(t('common.editSuccess'))
       getList()
@@ -435,26 +507,38 @@ async function saveRename() {
 }
 
 function handleSaveSort(group: ItemGroup) {
-  const saveItems: Common.SortItemRequest[] = []
-  if (group.items) {
-    for (let i = 0; i < group.items.length; i++)
-      saveItems.push({ id: group.items[i].id as number, sort: i + 1 })
-
-    saveSort({ itemIconGroupId: group.id as number, sortItems: saveItems }).then(({ code, msg }) => {
-      if (code === 0) {
-        ms.success(t('common.saveSuccess'))
-        group.sortStatus = false
-      }
-      else {
-        ms.error(`${t('common.saveFail')}:${msg}`)
-      }
-    })
+  if (!group.items)
+    return
+  if (group.groupType === 'webpage') {
+    Promise.all(group.items.map((item, index) => item.bookmarkSource && item.bookmarkId != null
+      ? updateBookmark(item.bookmarkId, { sort: index + 1, folderId: group.id })
+      : Promise.resolve({ code: 0 })))
+      .then(results => {
+        if (results.every(result => result.code === 0)) {
+          ms.success(t('common.saveSuccess'))
+          group.sortStatus = false
+        }
+        else { ms.error(t('common.saveFail')) }
+      })
+    return
   }
+  const saveItems: Common.SortItemRequest[] = []
+  for (let i = 0; i < group.items.length; i++)
+    saveItems.push({ id: group.items[i].id as number, sort: i + 1 })
+  saveSort({ itemIconGroupId: group.id as number, sortItems: saveItems }).then(({ code, msg }) => {
+    if (code === 0) {
+      ms.success(t('common.saveSuccess'))
+      group.sortStatus = false
+    }
+    else {
+      ms.error(`${t('common.saveFail')}:${msg}`)
+    }
+  })
 }
 
 function toggleSortStatus(group: ItemGroup) {
   group.sortStatus = !group.sortStatus
-  if (!group.sortStatus && group.id)
+  if (!group.sortStatus && group.id && group.groupType !== 'webpage')
     updateItemIconGroupByNet(group.id)
 }
 
@@ -834,7 +918,7 @@ function handWindowIframeIdLoad() {
 
     <!-- 悬浮：编辑器 / 设置 -->
     <AppStarter v-model:visible="settingModalShow" />
-    <EditItem v-model:visible="editItemInfoShow" :item-info="editItemInfoData" :item-group-id="currentAddItenIconGroupId" @done="handleEditSuccess" />
+    <EditItem v-model:visible="editItemInfoShow" :item-info="editItemInfoData" :item-group-id="currentAddItenIconGroupId" :mode="viewMode" @done="handleEditSuccess" />
 
     <!-- 分组重命名 -->
     <NModal

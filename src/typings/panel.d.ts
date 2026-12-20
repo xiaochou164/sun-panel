@@ -23,6 +23,16 @@ declare namespace Panel {
         pinned?: boolean
         openMethod: number
         itemIconGroupId ?:number
+        /** Canonical webpage bookmark fields (kept optional for website compatibility). */
+        tags?: string[]
+        favorite?: boolean
+        archived?: boolean
+        read?: boolean
+        folderId?: number | string | null
+        cover?: string | null
+        /** Identifies items backed by the canonical bookmarks domain. */
+        bookmarkSource?: boolean
+        bookmarkId?: number | string
     }
 
     interface ItemIconGroup extends Common.InfoBase {

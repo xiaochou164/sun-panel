@@ -2,7 +2,9 @@
 import { computed, ref, watch } from 'vue'
 import { NButton, NInput, NModal, NSelect, useMessage } from 'naive-ui'
 import IconEditor from './IconEditor.vue'
+import { saveBookmark, updateBookmark } from '@/api/bookmarks'
 import { edit, getSiteFavicon } from '@/api/panel/itemIcon'
+import { listBookmarkFolders, listBookmarks } from '@/api/bookmarks'
 import { getList as getGroupList } from '@/api/panel/itemIconGroup'
 import { getListByGroupId as getGroupItems } from '@/api/panel/itemIcon'
 import { LineIcon } from '@/components/common'
@@ -12,6 +14,7 @@ interface Props {
   visible: boolean
   itemInfo: Panel.Info | null
   itemGroupId?: number
+  mode?: 'website' | 'webpage'
 }
 
 const props = defineProps<Props>()
@@ -131,6 +134,16 @@ async function checkDupe() {
   if (!groupId || !url)
     return
   try {
+    if (props.mode === 'webpage') {
+      const res = await listBookmarks<Common.ListResponse<Bookmark.Info[]>>({ folderId: groupId })
+      if (res.code === 0) {
+        const list = Array.isArray(res.data) ? res.data : (res.data.list ?? [])
+        const dupe = list.find(item => String(item.id) !== String(model.value.bookmarkId ?? model.value.id) && item.url === url)
+        if (dupe)
+          dupeWarning.value = t('ange.editor.dupeWarn', { title: dupe.title })
+      }
+      return
+    }
     const res = await getGroupItems<Common.ListResponse<Panel.ItemInfo[]>>(groupId)
     if (res.code === 0) {
       const dupe = res.data.list.find((item: Panel.ItemInfo) => item.id !== model.value.id && (item.url === url || item.lanUrl === url))
@@ -153,6 +166,31 @@ async function editApi() {
       extraLinks: (model.value.extraLinks ?? [])
         .filter(link => link.url.trim())
         .map(link => ({ title: (link.title ?? '').trim(), url: link.url.trim() })),
+    }
+    if (props.mode === 'webpage') {
+      const bookmark: Bookmark.Info = {
+        id: payload.id,
+        title: payload.title,
+        url: payload.url,
+        note: payload.note,
+        tags: payload.tags ?? [],
+        favorite: payload.favorite ?? payload.pinned ?? false,
+        archived: payload.archived ?? false,
+        read: payload.read ?? false,
+        folderId: payload.itemIconGroupId,
+        cover: payload.cover ?? payload.icon?.src ?? null,
+      }
+      const response = payload.id != null
+        ? await updateBookmark(payload.id, bookmark)
+        : await saveBookmark(bookmark)
+      if (response.code === 0) {
+        show.value = false
+        model.value = { ...restoreDefault }
+        emit('done', payload)
+      }
+      else { ms.error(`${t('common.saveFail')}:${response.msg}`) }
+      submitLoading.value = false
+      return
     }
     const { code, data, msg } = await edit<Panel.ItemInfo>(payload)
     if (code === 0) {
@@ -203,6 +241,15 @@ async function getIconByUrl(url: string, loadingIndex: number) {
 
 async function getGroupListOptions() {
   try {
+    if (props.mode === 'webpage') {
+      const { data, code } = await listBookmarkFolders<Common.ListResponse<Bookmark.Folder[]>>()
+      if (code === 0) {
+        itemIconGroupOptions.value = data.list.map(folder => ({ value: Number(folder.id), label: folder.title || folder.name || String(folder.id) }))
+        if (!model.value.itemIconGroupId && data.list.length)
+          model.value.itemIconGroupId = Number(data.list[0].id)
+      }
+      return
+    }
     const { data, code } = await getGroupList<Common.ListResponse<Panel.ItemIconGroup[]>>()
     if (code === 0) {
       itemIconGroupOptions.value = data.list.map(element => ({
@@ -213,9 +260,7 @@ async function getGroupListOptions() {
         model.value.itemIconGroupId = data.list[0].id
     }
   }
-  catch {
-    ms.error(t('iconItem.getGroupFail'))
-  }
+  catch { ms.error(t('iconItem.getGroupFail')) }
 }
 
 watch(() => props.visible, (newValue) => {

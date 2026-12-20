@@ -4,6 +4,8 @@ import { NButton, NForm, NFormItem, NInput, NModal, NRadio, NRadioGroup, useDial
 import { VueDraggable } from 'vue-draggable-plus'
 import { deletes, edit, getList, saveSort } from '@/api/panel/itemIconGroup'
 import { getListByGroupId as getGroupItems } from '@/api/panel/itemIcon'
+import { createBookmarkFolder, deleteBookmarkFolder, listBookmarkFolders, updateBookmarkFolder } from '@/api/bookmarks'
+import { listBookmarks } from '@/api/bookmarks'
 import { LineIcon } from '@/components/common'
 import { t } from '@/locales'
 
@@ -43,20 +45,29 @@ function handleDragSort() {
   sortStatus.value = true
 }
 
-function handleSaveSort() {
-  const saveItems: Common.SortItemRequest[] = []
-  for (let i = 0; i < groups.value.length; i++)
-    saveItems.push({ id: groups.value[i].id as number, sort: i + 1 })
-
-  saveSort(saveItems).then(({ code, msg }) => {
-    if (code === 0) {
+async function handleSaveSort() {
+  const websiteItems: Common.SortItemRequest[] = []
+  const updates: Promise<any>[] = []
+  for (let i = 0; i < groups.value.length; i++) {
+    const group = groups.value[i]
+    if (!group.id)
+      continue
+    if (group.groupType === 'webpage')
+      updates.push(updateBookmarkFolder(group.id, { sort: i + 1 }))
+    else
+      websiteItems.push({ id: group.id as number, sort: i + 1 })
+  }
+  try {
+    if (websiteItems.length)
+      updates.push(saveSort(websiteItems))
+    const results = await Promise.all(updates)
+    if (results.every(result => result.code === 0)) {
       ms.success(t('common.saveSuccess'))
       sortStatus.value = false
     }
-    else {
-      ms.error(`${t('common.saveFail')}:${msg}`)
-    }
-  })
+    else { ms.error(t('common.saveFail')) }
+  }
+  catch { ms.error(t('common.networkError')) }
 }
 
 function handleDelete(groupInfo: Panel.ItemIconGroup) {
@@ -67,7 +78,10 @@ function handleDelete(groupInfo: Panel.ItemIconGroup) {
     negativeText: t('common.cancel'),
     onPositiveClick: () => {
       if (groupInfo.id) {
-        deletes([groupInfo.id]).then(({ code, msg }) => {
+        const request = groupInfo.groupType === 'webpage'
+          ? deleteBookmarkFolder(groupInfo.id)
+          : deletes([groupInfo.id])
+        request.then(({ code, msg }) => {
           if (code !== 0)
             ms.error(`${t('common.deleteFail')}:${msg}`)
           else
@@ -91,7 +105,12 @@ async function handleSaveGroup() {
     groupType: model.value.groupType ?? 'website',
   }
   try {
-    const { code, msg } = await edit(payload)
+    const response = payload.groupType === 'webpage'
+      ? payload.id
+        ? await updateBookmarkFolder(payload.id, { name: title, description: payload.description ?? '', sort: payload.sort })
+        : await createBookmarkFolder({ name: title, description: payload.description ?? '', sort: payload.sort })
+      : await edit(payload)
+    const { code, msg } = response
     if (code !== 0) {
       ms.error(msg || t('common.saveFail'))
       return
@@ -106,20 +125,42 @@ async function handleSaveGroup() {
   }
 }
 
-function refreshList() {
-  getList<Common.ListResponse<Panel.ItemIconGroup[]>>().then(({ code, data }) => {
-    groups.value = data.list
+async function refreshList() {
+  try {
+    const [legacyResponse, folderResponse] = await Promise.all([
+      getList<Common.ListResponse<Panel.ItemIconGroup[]>>(),
+      listBookmarkFolders<Common.ListResponse<Bookmark.Folder[]>>(),
+    ])
+    const websiteGroups = legacyResponse.code === 0 ? legacyResponse.data.list.filter(group => group.groupType !== 'webpage') : []
+    const bookmarkGroups = folderResponse.code === 0
+      ? (folderResponse.data.list ?? []).map((folder, index) => ({
+          id: Number(folder.id),
+          title: folder.name ?? folder.title ?? String(folder.id),
+          description: folder.description ?? '',
+          groupType: 'webpage' as const,
+          sort: folder.sort ?? index + 1,
+        }))
+      : []
+    groups.value = [...websiteGroups, ...bookmarkGroups].sort((a, b) => Number(a.sort ?? 0) - Number(b.sort ?? 0))
     for (const group of groups.value) {
       if (group.id)
-        loadCount(group.id)
+        group.groupType === 'webpage' ? loadBookmarkCount(group.id) : loadCount(group.id)
     }
-  })
+  }
+  catch { ms.error(t('common.networkError')) }
 }
 
 function loadCount(groupId: number) {
   getGroupItems<Common.ListResponse<Panel.ItemInfo[]>>(groupId).then(({ code, data }: { code: number, data: { list: Panel.ItemInfo[] } }) => {
     if (code === 0)
       counts.value[groupId] = data.list.length
+  })
+}
+
+function loadBookmarkCount(folderId: number) {
+  listBookmarks<Common.ListResponse<Bookmark.Info[]>>({ folderId }).then(({ code, data }) => {
+    if (code === 0)
+      counts.value[folderId] = data.list?.length ?? 0
   })
 }
 

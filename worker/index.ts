@@ -2,11 +2,13 @@ import { Hono } from 'hono'
 import type { Env } from './env'
 import { api } from './routes/api'
 import mcp from './routes/mcp'
+import bookmarks from './routes/bookmarks'
 import { first } from './lib/db'
 import { decodeUploadKey, uploadResponse } from './lib/uploads'
 
 const app = new Hono<{ Bindings: Env }>()
 app.route('/api', api)
+app.route('/api', bookmarks)
 app.route('/mcp', mcp)
 
 async function dynamicResource(request: Request, env: Env): Promise<Response | null> {
