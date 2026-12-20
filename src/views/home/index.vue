@@ -256,8 +256,13 @@ async function handleBookmarkImport(event: Event) {
     const response = await importBookmarks(payload)
     if (response.code !== 0)
       throw new Error(response.msg)
-    ms.success('收藏已导入')
-    getList()
+    const stats = response.data as { imported?: number, skipped?: number, failed?: number } | undefined
+    const summary = stats && (stats.imported != null || stats.skipped != null || stats.failed != null)
+      ? `已导入 ${stats.imported ?? 0}，跳过 ${stats.skipped ?? 0}，失败 ${stats.failed ?? 0}`
+      : '收藏已导入'
+    ms.success(summary)
+    await getList()
+    await loadBookmarkTags()
   }
   catch {
     ms.error('收藏导入失败，请选择有效的 JSON 文件')
@@ -317,8 +322,8 @@ async function loadWebpageBookmarks(fallbackGroups: ItemGroup[]) {
   }
 }
 
-function getList() {
-  getGroupList<Common.ListResponse<ItemGroup[]>>().then(({ code, data }) => {
+async function getList() {
+  await getGroupList<Common.ListResponse<ItemGroup[]>>().then(({ code, data }) => {
     if (code === 0) {
       items.value = data.list.map(group => ({ ...group, items: group.items }))
       for (const group of items.value) {
