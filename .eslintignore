@@ -3,3 +3,4 @@ kubernetes
 /service
 .github/workflows
 wrangler.jsonc
+wrangler.proxy.jsonc

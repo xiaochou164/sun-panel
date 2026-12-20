@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { NLayout, NLayoutContent, NLayoutSider, NSpace } from 'naive-ui'
+import { computed, onMounted, ref } from 'vue'
 import { useAuthStore } from '@/store'
-import { AppLoader, RoundCardModal, SvgIcon } from '@/components/common'
+import { AppLoader, LineIcon } from '@/components/common'
+import { NModal } from 'naive-ui'
 import { t } from '@/locales'
 
 interface App {
@@ -11,6 +11,7 @@ interface App {
   icon: string
   auth?: number
 }
+
 const props = defineProps<{
   visible: boolean
 }>()
@@ -19,45 +20,17 @@ const emit = defineEmits<{
   (e: 'update:visible', visible: boolean): void
 }>()
 
-const componentName = ref('UserInfo')
-const collapsed = ref(false)
-const screenWidth = ref(0)
-const isSmallScreen = ref(false)
-const defaultTitle = t('appLauncher.title')
-const title = ref('')
-const height = ref('500px')
+const componentName = ref('ThemeLanguage')
 
 const apps = ref<App[]>([
-  {
-    name: t('apps.userInfo.appName'),
-    componentName: 'UserInfo',
-    icon: 'material-symbols-person-edit-outline-rounded',
-  },
-  {
-    name: t('apps.baseSettings.appName'),
-    componentName: 'Style',
-    icon: 'ion-color-palette-outline',
-  },
-  {
-    name: t('apps.itemGroupManage.appName'),
-    componentName: 'ItemGroupManage',
-    icon: 'material-symbols-ad-group-outline-rounded',
-  },
-  {
-    name: t('apps.uploadsFileManager.appName'),
-    componentName: 'UploadFileManager',
-    icon: 'tabler:file-upload',
-  },
-  {
-    name: t('apps.exportImport.appName'),
-    componentName: 'ImportExport',
-    icon: 'icon-park-outline-import-and-export',
-  },
-  {
-    name: t('apps.about.appName'),
-    componentName: 'About',
-    icon: 'lucide-info',
-  },
+  { name: t('ange.settings.themeLanguage'), componentName: 'ThemeLanguage', icon: 'sparkles' },
+  { name: t('ange.settings.appearance'), componentName: 'Style', icon: 'paintbrush' },
+  { name: t('ange.settings.groups'), componentName: 'ItemGroupManage', icon: 'folders' },
+  { name: t('ange.settings.uploads'), componentName: 'UploadFileManager', icon: 'file-box' },
+  { name: t('ange.settings.multiLink'), componentName: 'MultiLinkManage', icon: 'layers' },
+  { name: t('ange.settings.importExport'), componentName: 'ImportExport', icon: 'arrow-left-right' },
+  { name: t('ange.settings.userInfo'), componentName: 'UserInfo', icon: 'user' },
+  { name: t('ange.settings.about'), componentName: 'About', icon: 'info' },
 ])
 
 const authStore = useAuthStore()
@@ -69,144 +42,221 @@ const show = computed({
   },
 })
 
+const currentApp = computed(() => apps.value.find(app => app.componentName === componentName.value))
+
 function handleClickApp(item: App) {
   componentName.value = item.componentName
-  if (isSmallScreen.value)
-    collapsed.value = true
-}
-
-function getScreenWidth() {
-  return window.innerWidth
-}
-
-function handleResize() {
-  screenWidth.value = getScreenWidth()
-  if (screenWidth.value < 640) {
-    collapsed.value = true
-    isSmallScreen.value = true
-  }
-  else {
-    collapsed.value = false
-    isSmallScreen.value = false
-  }
 }
 
 onMounted(() => {
-  const adminApp: App = {
-    name: t('adminSettingUsers.appName'),
-    componentName: 'Users',
-    icon: 'lucide-users',
-    auth: 1,
-  }
-  const ssoConfigApp: App = {
-    name: 'SSO 配置',
-    componentName: 'SsoConfig',
-    icon: 'mdi:shield-account',
-    auth: 1,
-  }
-  const openApiConfigApp: App = {
-    name: 'OpenAPI / MCP',
-    componentName: 'OpenApiConfig',
-    icon: 'mdi:api',
-    auth: 1,
-  }
-  // 初始化
   if (Number(authStore.userInfo?.role) === 1) {
-    apps.value.push(adminApp)
-    apps.value.push(ssoConfigApp)
-    apps.value.push(openApiConfigApp)
+    apps.value.push(
+      { name: t('ange.settings.users'), componentName: 'Users', icon: 'users', auth: 1 },
+      { name: t('ange.settings.sso'), componentName: 'SsoConfig', icon: 'shield-check', auth: 1 },
+      { name: t('ange.settings.openApi'), componentName: 'OpenApiConfig', icon: 'plug', auth: 1 },
+    )
   }
-
-  window.addEventListener('resize', handleResize)
-  handleResize()
-})
-
-onUnmounted(() => {
-  window.removeEventListener('resize', handleResize)
 })
 </script>
 
 <template>
-  <div>
-    <RoundCardModal
-      v-model:show="show"
-      style="max-width: 900px;"
-      size="small"
-    >
-      <template #header>
-        <div class="flex items-center select-none" @click="collapsed = !collapsed">
-          <div class="text-3xl cursor-pointer" style="color:var(--n-color-target)">
-            <SvgIcon class=" transition-all duration-500" :icon="collapsed ? 'tabler-layout-sidebar-right-collapse-filled' : 'tabler-layout-sidebar-left-collapse-filled'" />
-          </div>
-          <div class="ml-1">
-            {{ title === '' ? defaultTitle : title }}
-          </div>
-        </div>
-      </template>
-      <div class="w-full h-full app-starter-modal-content">
-        <NSpace vertical size="large" style="height: 100%;width: 100%;">
-          <NLayout has-sider style="border-radius:0.75rem;">
-            <NLayoutSider
-              v-model:collapsed="collapsed"
-              collapse-mode="width"
-              :collapsed-width="0"
-              :width="isSmallScreen ? '100%' : 240"
-              style="height: 100%;"
-              content-style="overflow: hidden"
-            >
-              <div class="w-full h-full dark:bg-[#2c2c32]">
-                <div
-                  class="p-[5px] bg-slate-200 dark:bg-zinc-900 rounded-xl overflow-auto"
-                  :style="{
-                    width: isSmallScreen ? '100%' : '220px',
-                    minWidth: '200px',
-                    height,
-                  }"
-                >
-                  <div
-                    v-for=" (item, index) in apps"
-                    :key="index"
-                    :style="{ color: componentName === item.componentName ? 'var(--n-color-target)' : '' }"
-                    @click="handleClickApp(item)"
-                  >
-                    <div
-                      class="bg-white dark:bg-zinc-800 p-[10px] rounded-lg mb-[5px] font-bold cursor-pointer flex items-center hover:bg-slate-50 focus:bg-slate-50"
-                    >
-                      <div class="flex items-center justify-center">
-                        <div class="text-lg">
-                          <SvgIcon :icon="item.icon" />
-                        </div>
-                        <span class="ml-2">{{ item.name }}</span>
-                      </div>
-                    <!-- 更多按钮 -->
-                    <!-- <div class="ml-auto">
-                      <SvgIcon icon="mingcute-more-1-fill" />
-                    </div> -->
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </NLayoutSider>
-            <NLayoutContent :content-style="{ height }">
-              <div class="rounded-2xl h-full overflow-auto transition-all duration-500 min-w-[300px] h-full" :class="(isSmallScreen && !collapsed) ? 'opacity-0' : 'opacity-100'">
-                <AppLoader :component-name="componentName" class="h-full" />
-              </div>
-            </NLayoutContent>
-          </NLayout>
-        </NSpace>
+  <NModal
+    v-model:show="show"
+    preset="card"
+    style="width: min(960px, 94vw);"
+    class="sp-settings-modal"
+    :bordered="false"
+    role="dialog"
+    aria-modal="true"
+    @after-leave="componentName = 'ThemeLanguage'"
+  >
+    <template #header>
+      <div class="sp-settings-head">
+        <span class="sp-settings-crumb-root">{{ $t('appLauncher.title') }}</span>
+        <LineIcon name="chevron-right" :size="14" class="sp-settings-crumb-sep" />
+        <span class="sp-settings-crumb-current">{{ currentApp?.name ?? '' }}</span>
       </div>
-    </RoundCardModal>
-  </div>
+    </template>
+    <template #header-extra>
+      <button type="button" class="sp-settings-close" :aria-label="$t('ange.common.close')" @click="show = false">
+        <LineIcon name="x" :size="16" />
+      </button>
+    </template>
+
+    <div class="sp-settings-body">
+      <aside class="sp-settings-rail" aria-label="settings sections">
+        <button
+          v-for="item in apps"
+          :key="item.componentName"
+          type="button"
+          class="sp-settings-nav"
+          :class="{ active: componentName === item.componentName }"
+          @click="handleClickApp(item)"
+        >
+          <LineIcon :name="item.icon" :size="15" class="sp-settings-nav-icon" />
+          <span class="sp-settings-nav-label">{{ item.name }}</span>
+        </button>
+      </aside>
+      <div class="sp-settings-content">
+        <AppLoader :component-name="componentName" class="sp-settings-loader" />
+      </div>
+    </div>
+  </NModal>
 </template>
 
-<style scoped>
-.text-shadow {
-  text-shadow: 0px 0px 5px gray;
+<style>
+.sp-settings-modal .n-card__content {
+  padding: 0 0 12px;
+}
+
+.sp-settings-modal .n-card-header {
+  padding: 14px 18px 10px 20px;
+  border-bottom: 1px solid var(--sp-modal-muted-border);
 }
 </style>
 
-<style>
-.dark .app-starter-modal-content .n-layout{
-    background-color: #2c2c32;
+<style scoped>
+.sp-settings-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.sp-settings-crumb-root {
+  color: var(--sp-ink-muted);
+  font-size: 12.5px;
+  font-weight: 550;
+}
+
+.sp-settings-crumb-sep {
+  color: var(--sp-ink-muted);
+  opacity: .7;
+}
+
+.sp-settings-crumb-current {
+  color: var(--sp-ink);
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: -.01em;
+}
+
+.sp-settings-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--sp-control-subtle);
+  color: var(--sp-ink-secondary);
+  cursor: pointer;
+  transition: background-color var(--sp-dur-fast) var(--sp-ease), color var(--sp-dur-fast) var(--sp-ease);
+}
+
+.sp-settings-close:hover {
+  background: var(--sp-control-subtle);
+  color: var(--sp-ink);
+}
+
+.sp-settings-body {
+  display: flex;
+  gap: 0;
+  height: min(600px, 72vh);
+}
+
+.sp-settings-rail {
+  width: 178px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 8px;
+  border-right: 1px solid var(--sp-modal-muted-border);
+  overflow: auto;
+}
+
+.sp-settings-nav {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--sp-ui-radius-xs);
+  background: transparent;
+  color: var(--sp-ink-secondary);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--sp-dur-fast) var(--sp-ease), color var(--sp-dur-fast) var(--sp-ease), box-shadow var(--sp-dur-fast) var(--sp-ease);
+}
+
+.sp-settings-nav:hover {
+  background: var(--sp-modal-nav-hover);
+  color: var(--sp-ink);
+}
+
+.sp-settings-nav.active {
+  background: var(--sp-modal-nav-active);
+  color: var(--sp-ink);
+  font-weight: 600;
+  box-shadow: var(--sp-shadow-sm);
+}
+
+.sp-settings-nav-icon {
+  flex-shrink: 0;
+  opacity: .85;
+}
+
+.sp-settings-nav-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sp-settings-content {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  padding: 12px 14px;
+}
+
+.sp-settings-loader {
+  height: 100%;
+}
+
+@media (max-width: 700px) {
+  .sp-settings-body {
+    flex-direction: column;
+    height: min(640px, 76vh);
+  }
+
+  .sp-settings-rail {
+    width: 100%;
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 6px 8px;
+    border-right: 0;
+    border-bottom: 1px solid var(--sp-modal-muted-border);
+  }
+
+  .sp-settings-nav {
+    width: auto;
+    flex-shrink: 0;
+  }
+
+  .sp-settings-nav-label {
+    max-width: 110px;
+  }
+
+  .sp-settings-content {
+    padding: 10px;
+  }
 }
 </style>

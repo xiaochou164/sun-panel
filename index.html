@@ -7,13 +7,20 @@
 	<link rel="apple-touch-icon" href="/favicon.ico">
 	<link rel="stylesheet"  href="/custom/index.css">
 	<meta name="viewport"
-		content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, viewport-fit=cover" />
+		content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+	<meta name="color-scheme" content="light dark">
+	<meta name="theme-color" content="#0F766E" media="(prefers-color-scheme: light)">
+	<meta name="theme-color" content="#0A0D12" media="(prefers-color-scheme: dark)">
 	<title>Sun-Panel</title>
 </head>
 
-<body class="dark:bg-black">
+<body>
 	<div id="app">
 		<style>
+			html, body { margin: 0; background: #E2E8F0; }
+			@media (prefers-color-scheme: dark) {
+				html, body { background: #0A0D12; }
+			}
 			.loading-wrap {
 				display: flex;
 				justify-content: center;
@@ -33,7 +40,10 @@
 				width: 0.8em;
 				height: 0.8em;
 				border-radius: 50%;
-				background-color: #4b9e5f;
+				background-color: #0F766E;
+			}
+			@media (prefers-color-scheme: dark) {
+				.balls div { background-color: #2DD4BF; }
 			}
 
 			.balls div:nth-of-type(1) {

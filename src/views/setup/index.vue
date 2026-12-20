@@ -1,29 +1,68 @@
 <script setup lang="ts">
-import { NButton, NCard, NForm, NFormItem, NGradientText, NInput, useMessage } from 'naive-ui'
-import { ref } from 'vue'
-import { createInitialAdmin } from '@/api/setup'
+import { computed, onMounted, ref } from 'vue'
+import { AuthShell, LineIcon } from '@/components/common'
+import { createInitialAdmin, getSetupStatus } from '@/api/setup'
 import { useAuthStore } from '@/store'
 import { router } from '@/router'
+import { t } from '@/locales'
 
 const authStore = useAuthStore()
-const message = useMessage()
 const loading = ref(false)
+const error = ref('')
+const showPassword = ref(false)
 const form = ref({ username: '', name: '', password: '', confirmPassword: '' })
 
+const subtitle = computed(() => t('ange.setup.subtitle'))
+
+onMounted(async () => {
+  try {
+    const status = await getSetupStatus()
+    if (status.code === 0 && !status.data.needsSetup)
+      await router.replace({ path: '/login' })
+  }
+  catch {
+    // The setup form can still submit; the API enforces one-time initialization.
+  }
+})
+
 async function submit() {
-  if (form.value.password.length < 8 || form.value.password !== form.value.confirmPassword) {
-    message.error('Use a password of at least 8 characters and confirm it exactly.')
+  if (loading.value)
+    return
+  error.value = ''
+  const username = form.value.username.trim()
+  const name = form.value.name.trim()
+  if (username.length < 3) {
+    error.value = t('ange.setup.usernameHint')
     return
   }
+  if (form.value.password.length < 8) {
+    error.value = t('ange.setup.passwordHint')
+    return
+  }
+  if (form.value.password !== form.value.confirmPassword) {
+    error.value = t('ange.setup.passwordMismatch')
+    return
+  }
+
   loading.value = true
   try {
-    const result = await createInitialAdmin({ username: form.value.username, name: form.value.name || form.value.username, password: form.value.password })
-    if (result.code !== 0)
+    const result = await createInitialAdmin({
+      username,
+      name: name || username,
+      password: form.value.password,
+    })
+    if (result.code !== 0) {
+      const key = `apiErrorCode.${result.code}`
+      const translated = t(key)
+      error.value = translated === key ? t('ange.setup.failed') : translated
       return
+    }
     authStore.setToken(result.data.token)
     authStore.setUserInfo(result.data)
-    message.success('Administrator created.')
     await router.push('/')
+  }
+  catch {
+    error.value = t('common.networkError')
   }
   finally {
     loading.value = false
@@ -32,25 +71,91 @@ async function submit() {
 </script>
 
 <template>
-  <div class="login-container">
-    <NCard class="login-card" style="border-radius: 20px;">
-      <div class="login-title mb-5">
-        <NGradientText :size="30" type="success" class="!font-bold">Sun-Panel setup</NGradientText>
+  <AuthShell :subtitle="subtitle" :show-public-link="false">
+    <form class="auth-form" novalidate @submit.prevent="submit">
+      <div class="auth-field">
+        <label class="auth-label" for="setup-username">{{ $t('ange.auth.username') }}</label>
+        <div class="auth-input-wrap">
+          <LineIcon name="user-round" :size="16" />
+          <input
+            id="setup-username"
+            v-model.trim="form.username"
+            type="text"
+            name="username"
+            autocomplete="username"
+            autocapitalize="off"
+            spellcheck="false"
+            :placeholder="$t('ange.setup.usernamePlaceholder')"
+          >
+        </div>
       </div>
-      <p class="mb-5 text-slate-500">Create the first administrator. No default production password is created.</p>
-      <NForm :model="form" @submit.prevent="submit">
-        <NFormItem label="Username"><NInput v-model:value="form.username" autocomplete="username" /></NFormItem>
-        <NFormItem label="Display name"><NInput v-model:value="form.name" autocomplete="name" /></NFormItem>
-        <NFormItem label="Password"><NInput v-model:value="form.password" type="password" autocomplete="new-password" /></NFormItem>
-        <NFormItem label="Confirm"><NInput v-model:value="form.confirmPassword" type="password" autocomplete="new-password" /></NFormItem>
-        <NButton type="primary" block :loading="loading" @click="submit">Create administrator</NButton>
-      </NForm>
-    </NCard>
-  </div>
-</template>
 
-<style scoped>
-.login-container { padding: 20px; display: flex; justify-content: center; align-items: center; min-height: 100vh; background-color: #f2f6ff; }
-.login-card { width: min(520px, 100%); }
-.login-title { text-align: center; }
-</style>
+      <div class="auth-field">
+        <label class="auth-label" for="setup-name">{{ $t('ange.setup.name') }}</label>
+        <div class="auth-input-wrap">
+          <LineIcon name="type" :size="16" />
+          <input
+            id="setup-name"
+            v-model.trim="form.name"
+            type="text"
+            name="name"
+            autocomplete="name"
+            :placeholder="$t('ange.setup.namePlaceholder')"
+          >
+        </div>
+      </div>
+
+      <div class="auth-field">
+        <label class="auth-label" for="setup-password">{{ $t('ange.auth.password') }}</label>
+        <div class="auth-input-wrap">
+          <LineIcon name="lock" :size="16" />
+          <input
+            id="setup-password"
+            v-model="form.password"
+            :type="showPassword ? 'text' : 'password'"
+            name="new-password"
+            autocomplete="new-password"
+            :placeholder="$t('ange.setup.passwordPlaceholder')"
+          >
+          <button
+            type="button"
+            class="auth-eye"
+            :aria-label="showPassword ? $t('ange.auth.hidePassword') : $t('ange.auth.showPassword')"
+            :title="showPassword ? $t('ange.auth.hidePassword') : $t('ange.auth.showPassword')"
+            @click="showPassword = !showPassword"
+          >
+            <LineIcon :name="showPassword ? 'eye-off' : 'eye'" :size="16" />
+          </button>
+        </div>
+      </div>
+
+      <div class="auth-field">
+        <label class="auth-label" for="setup-confirm">{{ $t('ange.setup.confirm') }}</label>
+        <div class="auth-input-wrap">
+          <LineIcon name="shield-check" :size="16" />
+          <input
+            id="setup-confirm"
+            v-model="form.confirmPassword"
+            :type="showPassword ? 'text' : 'password'"
+            name="confirm-password"
+            autocomplete="new-password"
+            :placeholder="$t('ange.setup.confirmPlaceholder')"
+          >
+        </div>
+      </div>
+
+      <div v-if="error" class="auth-error" role="alert">
+        <LineIcon name="circle-alert" :size="15" />
+        <span>{{ error }}</span>
+      </div>
+
+      <button type="submit" class="auth-submit" :disabled="loading">
+        <span v-if="loading" class="auth-spinner" aria-hidden="true" />
+        <LineIcon v-else name="shield-check" :size="16" />
+        {{ loading ? $t('ange.setup.creating') : $t('ange.setup.submit') }}
+      </button>
+
+      <p class="auth-hint">{{ $t('ange.setup.hint') }}</p>
+    </form>
+  </AuthShell>
+</template>

@@ -1,23 +1,23 @@
 <script setup lang="ts">
 import { VueDraggable } from 'vue-draggable-plus'
-import { NBackTop, NButton, NButtonGroup, NDropdown, NModal, NSkeleton, NSpin, useDialog, useMessage } from 'naive-ui'
-import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { AppIcon, AppStarter, EditItem } from './components'
+import { NBackTop, NButton, NDropdown, NInput, NModal, NSkeleton, NSpin, useDialog, useMessage } from 'naive-ui'
+import { computed, h, nextTick, onBeforeUnmount, onMounted, onUnmounted, ref, watch } from 'vue'
+import { AppIcon, AppStarter, BookmarkRow, EditItem } from './components'
 import { Clock, SearchBox, SystemMonitor } from '@/components/deskModule'
-import { SvgIcon } from '@/components/common'
-import { deletes, getListByGroupId, saveSort } from '@/api/panel/itemIcon'
-import { getList as getGroupList } from '@/api/panel/itemIconGroup'
+import { LineIcon } from '@/components/common'
+import { deletes, edit as editItemApi, getListByGroupId, saveSort } from '@/api/panel/itemIcon'
+import { edit as editGroupApi, getList as getGroupList } from '@/api/panel/itemIconGroup'
 
 import { setTitle, updateLocalUserInfo } from '@/utils/cmn'
-import { useAuthStore, usePanelState } from '@/store'
+import { useAppStore, useAuthStore, usePanelState } from '@/store'
 import { PanelPanelConfigStyleEnum, PanelStateNetworkModeEnum } from '@/enums'
 import { VisitMode } from '@/enums/auth'
 import { router } from '@/router'
 import { t } from '@/locales'
+import { useTheme } from '@/hooks/useTheme'
 
 interface ItemGroup extends Panel.ItemIconGroup {
   sortStatus?: boolean
-  hoverStatus: boolean
   items?: Panel.ItemInfo[]
 }
 
@@ -25,28 +25,113 @@ const ms = useMessage()
 const dialog = useDialog()
 const panelState = usePanelState()
 const authStore = useAuthStore()
+const appStore = useAppStore()
+const { isDark } = useTheme()
 
 const scrollContainerRef = ref<HTMLElement | undefined>(undefined)
 
 const editItemInfoShow = ref<boolean>(false)
 const editItemInfoData = ref<Panel.ItemInfo | null>(null)
+const currentAddItenIconGroupId = ref<number | undefined>()
 const windowShow = ref<boolean>(false)
 const windowSrc = ref<string>('')
 const windowTitle = ref<string>('')
-
-const windowIframeRef = ref(null)
-const windowIframeIsLoad = ref<boolean>(false)
+const windowIframeIsLoad = ref<boolean>(true)
 
 const dropdownMenuX = ref(0)
 const dropdownMenuY = ref(0)
 const dropdownShow = ref(false)
 const currentRightSelectItem = ref<Panel.ItemInfo | null>(null)
-const currentAddItenIconGroupId = ref<number | undefined>()
 
 const settingModalShow = ref(false)
 
 const items = ref<ItemGroup[]>([])
-const filterItems = ref<ItemGroup[]>([])
+const searchTerm = ref('')
+const viewMode = ref<Panel.GroupType>('website')
+
+const renameModalShow = ref(false)
+const renameTitle = ref('')
+const renameGroup = ref<ItemGroup | null>(null)
+const renameSaving = ref(false)
+
+const COLLAPSE_KEY = 'homeGroupCollapseState'
+const collapsedMap = ref<Record<number, boolean>>({})
+const activeGroupId = ref<number | null>(null)
+
+const isLoggedIn = computed(() => authStore.visitMode === VisitMode.VISIT_MODE_LOGIN)
+const cleanCanvas = computed(() => Boolean(panelState.panelConfig.cleanCanvas))
+const maskOpacity = computed(() => {
+  const cfg = panelState.panelConfig
+  const fallback = cfg.backgroundMaskNumber
+  const value = isDark.value ? (cfg.backgroundMaskDark ?? fallback ?? 0.6) : (cfg.backgroundMaskLight ?? fallback ?? 0.35)
+  const numeric = Number(value)
+  return Number.isFinite(numeric) ? Math.min(1, Math.max(0, numeric)) : 0.4
+})
+
+const websiteGroups = computed(() => items.value.filter(group => (group.groupType ?? 'website') === 'website'))
+const webpageGroups = computed(() => items.value.filter(group => group.groupType === 'webpage'))
+
+function matchItem(item: Panel.ItemInfo, keyword: string) {
+  const haystacks = [
+    item.title,
+    item.url,
+    item.lanUrl,
+    item.description,
+    item.note,
+    ...(item.extraLinks ?? []).map(link => `${link.title} ${link.url}`),
+  ]
+  return haystacks.some(value => value?.toLowerCase().includes(keyword))
+}
+
+const filterGroups = computed<ItemGroup[]>(() => {
+  const source = viewMode.value === 'website' ? websiteGroups.value : webpageGroups.value
+  const keyword = searchTerm.value.trim().toLowerCase()
+  if (!keyword)
+    return source
+  return source
+    .map(group => ({ ...group, items: (group.items ?? []).filter(item => matchItem(item, keyword)) }))
+    .filter(group => (group.items ?? []).length > 0)
+})
+
+const modeWebsiteCount = computed(() => websiteGroups.value.reduce((sum, g) => sum + (g.items?.length ?? 0), 0))
+const modeWebpageCount = computed(() => webpageGroups.value.reduce((sum, g) => sum + (g.items?.length ?? 0), 0))
+
+const allCollapsed = computed(() => filterGroups.value.length > 0 && filterGroups.value.every(group => collapsedMap.value[group.id as number]))
+
+function isCollapsed(group: ItemGroup) {
+  return Boolean(collapsedMap.value[group.id as number])
+}
+
+function toggleCollapse(group: ItemGroup) {
+  const id = group.id as number
+  collapsedMap.value[id] = !collapsedMap.value[id]
+  persistCollapse()
+}
+
+function toggleAllCollapse() {
+  const next = !allCollapsed.value
+  const map: Record<number, boolean> = {}
+  for (const group of items.value)
+    map[group.id as number] = next
+  collapsedMap.value = map
+  persistCollapse()
+}
+
+function persistCollapse() {
+  try {
+    localStorage.setItem(COLLAPSE_KEY, JSON.stringify(collapsedMap.value))
+  }
+  catch { /* ignore quota errors */ }
+}
+
+function loadCollapse() {
+  try {
+    const raw = localStorage.getItem(COLLAPSE_KEY)
+    if (raw)
+      collapsedMap.value = JSON.parse(raw) ?? {}
+  }
+  catch { collapsedMap.value = {} }
+}
 
 function openPage(openMethod: number, url: string, title?: string) {
   switch (openMethod) {
@@ -62,85 +147,208 @@ function openPage(openMethod: number, url: string, title?: string) {
       windowTitle.value = title || url
       windowIframeIsLoad.value = true
       break
-
     default:
       break
   }
 }
 
-function handleItemClick(itemGroupIndex: number, item: Panel.ItemInfo) {
-  if (items.value[itemGroupIndex] && items.value[itemGroupIndex].sortStatus) {
-    handleEditItem(item)
-    return
-  }
-
-  let jumpUrl = ''
-
-  if (item)
-    jumpUrl = (panelState.networkMode === PanelStateNetworkModeEnum.lan ? item.lanUrl : item.url) as string
-  if (item.lanUrl === '')
-    jumpUrl = item.url
-
-  openPage(item.openMethod, jumpUrl, item.title)
+function resolveUrl(item: Panel.ItemInfo, mode?: PanelStateNetworkModeEnum) {
+  const network = mode ?? (panelState.networkMode as PanelStateNetworkModeEnum)
+  if (network === PanelStateNetworkModeEnum.lan)
+    return item.lanUrl || item.url
+  return item.url || item.lanUrl || ''
 }
 
-function handWindowIframeIdLoad(payload: Event) {
-  windowIframeIsLoad.value = false
+function handleItemClick(item: Panel.ItemInfo, event?: MouseEvent) {
+  if (event && (event.ctrlKey || event.metaKey)) {
+    const url = resolveUrl(item)
+    if (url)
+      window.open(url)
+    return
+  }
+  const url = resolveUrl(item)
+  if (!url)
+    return
+  openPage(item.openMethod, url, item.title)
+}
+
+async function copyText(text: string) {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+    }
+    else {
+      const ta = document.createElement('textarea')
+      ta.value = text
+      document.body.appendChild(ta)
+      ta.select()
+      document.execCommand('copy')
+      ta.remove()
+    }
+    ms.success(t('ange.common.copied'))
+  }
+  catch {
+    ms.error(t('ange.common.copyFailed'))
+  }
 }
 
 function getList() {
-  // 获取组数据
-  getGroupList<Common.ListResponse<ItemGroup[]>>().then(({ code, data, msg }) => {
-    if (code === 0)
-      items.value = data.list
-    for (let i = 0; i < data.list.length; i++) {
-      const element = data.list[i]
-      if (element.id)
-        updateItemIconGroupByNet(i, element.id)
+  getGroupList<Common.ListResponse<ItemGroup[]>>().then(({ code, data }) => {
+    if (code === 0) {
+      items.value = data.list.map(group => ({ ...group, items: group.items }))
+      for (const group of items.value) {
+        if (group.id)
+          updateItemIconGroupByNet(group.id)
+      }
     }
-    filterItems.value = items.value
-    // console.log(items)
   })
 }
 
-// 从后端获取组下面的图标
-function updateItemIconGroupByNet(itemIconGroupIndex: number, itemIconGroupId: number) {
+function updateItemIconGroupByNet(itemIconGroupId: number) {
   getListByGroupId<Common.ListResponse<Panel.ItemInfo[]>>(itemIconGroupId).then((res) => {
-    if (res.code === 0)
-      items.value[itemIconGroupIndex].items = res.data.list
+    if (res.code === 0) {
+      const group = items.value.find(g => g.id === itemIconGroupId)
+      if (group)
+        group.items = res.data.list
+    }
   })
+}
+
+function patchItemLocal(updated: Panel.ItemInfo) {
+  for (const group of items.value) {
+    const index = group.items?.findIndex(item => item.id === updated.id) ?? -1
+    if (index !== undefined && index >= 0 && group.items) {
+      group.items[index] = updated
+      return
+    }
+  }
+}
+
+async function togglePin(item: Panel.ItemInfo) {
+  try {
+    const res = await editItemApi<Panel.ItemInfo>({ ...item, pinned: !item.pinned })
+    if (res.code === 0) {
+      patchItemLocal(res.data)
+      ms.success(t('common.saveSuccess'))
+    }
+    else {
+      ms.error(`${t('common.saveFail')}:${res.msg}`)
+    }
+  }
+  catch {
+    ms.error(t('common.networkError'))
+  }
+}
+
+function moveToGroup(item: Panel.ItemInfo, groupId: number) {
+  if (item.itemIconGroupId === groupId)
+    return
+  editItemApi<Panel.ItemInfo>({ ...item, itemIconGroupId: groupId }).then(({ code, data, msg }) => {
+    if (code === 0) {
+      ms.success(t('common.editSuccess'))
+      getList()
+    }
+    else {
+      ms.error(`${t('common.editFail')}:${msg}`)
+    }
+  })
+}
+
+function buildContextOptions() {
+  const item = currentRightSelectItem.value
+  if (!item)
+    return []
+  const options: any[] = []
+  const primaryLabel = panelState.panelConfig.networkLabelPrimary || t('ange.home.linkPrimary')
+  const secondaryLabel = panelState.panelConfig.networkLabelSecondary || t('ange.home.linkSecondary')
+
+  const linkSection: any[] = []
+  if (item.url)
+    linkSection.push({ label: `${t('ange.home.open')} · ${primaryLabel}`, key: 'open:url' })
+  if (item.lanUrl)
+    linkSection.push({ label: `${t('ange.home.open')} · ${secondaryLabel}`, key: 'open:lanUrl' })
+  ;(item.extraLinks ?? []).forEach((link, index) => {
+    if (link.url)
+      linkSection.push({ label: `${t('ange.home.open')} · ${link.title || t('ange.home.linkExtra', { index: index + 1 })}`, key: `open:extra:${index}` })
+  })
+  if (linkSection.length)
+    options.push({ label: t('ange.home.sectionOpen'), key: 'sec-open', children: linkSection })
+
+  const copySection: any[] = []
+  if (item.url)
+    copySection.push({ label: `${t('common.copy')} · ${primaryLabel}`, key: 'copy:url' })
+  if (item.lanUrl)
+    copySection.push({ label: `${t('common.copy')} · ${secondaryLabel}`, key: 'copy:lanUrl' })
+  ;(item.extraLinks ?? []).forEach((link, index) => {
+    if (link.url)
+      copySection.push({ label: `${t('common.copy')} · ${link.title || t('ange.home.linkExtra', { index: index + 1 })}`, key: `copy:extra:${index}` })
+  })
+  if (copySection.length)
+    options.push({ label: t('ange.home.sectionCopy'), key: 'sec-copy', children: copySection })
+
+  const others = items.value.filter(group => group.id !== item.itemIconGroupId)
+  if (others.length) {
+    options.push({
+      label: t('ange.home.moveToGroup'),
+      key: 'sec-move',
+      children: others.map(group => ({ label: group.title ?? String(group.id), key: `move:${group.id}` })),
+    })
+  }
+
+  if (isLoggedIn.value) {
+    options.push({ type: 'divider', key: 'd1' })
+    options.push({ label: t('common.edit'), key: 'edit' })
+    options.push({ label: t('common.delete'), key: 'delete' })
+  }
+  return options
+}
+
+function getLinkValue(item: Panel.ItemInfo, key: string) {
+  if (key === 'url')
+    return item.url
+  if (key === 'lanUrl')
+    return item.lanUrl ?? ''
+  if (key.startsWith('extra:')) {
+    const index = Number(key.slice(6))
+    return item.extraLinks?.[index]?.url ?? ''
+  }
+  return ''
 }
 
 function handleRightMenuSelect(key: string | number) {
   dropdownShow.value = false
-  // console.log(currentRightSelectItem, key)
-  let jumpUrl = panelState.networkMode === PanelStateNetworkModeEnum.lan ? currentRightSelectItem.value?.lanUrl : currentRightSelectItem.value?.url
-  if (currentRightSelectItem.value?.lanUrl === '')
-    jumpUrl = currentRightSelectItem.value.url
-  switch (key) {
-    case 'newWindows':
-      window.open(jumpUrl)
-      break
-    case 'openWanUrl':
-      if (currentRightSelectItem.value)
-        openPage(currentRightSelectItem.value?.openMethod, currentRightSelectItem.value?.url, currentRightSelectItem.value?.title)
-      break
-    case 'openLanUrl':
-      if (currentRightSelectItem.value && currentRightSelectItem.value.lanUrl)
-        openPage(currentRightSelectItem.value?.openMethod, currentRightSelectItem.value.lanUrl, currentRightSelectItem.value?.title)
-      break
+  const item = currentRightSelectItem.value
+  if (!item)
+    return
+  const keyStr = String(key)
+  if (keyStr.startsWith('open:')) {
+    const value = getLinkValue(item, keyStr.slice(5))
+    if (value)
+      openPage(item.openMethod, value, item.title)
+    return
+  }
+  if (keyStr.startsWith('copy:')) {
+    const value = getLinkValue(item, keyStr.slice(5))
+    if (value)
+      copyText(value)
+    return
+  }
+  if (keyStr.startsWith('move:')) {
+    moveToGroup(item, Number(keyStr.slice(5)))
+    return
+  }
+  switch (keyStr) {
     case 'edit':
-      // 这里有个奇怪的问题，如果不使用{...}的方式 父组件的值会同步修改 标记一下
-      handleEditItem({ ...currentRightSelectItem.value } as Panel.ItemInfo)
+      handleEditItem({ ...item })
       break
     case 'delete':
       dialog.warning({
         title: t('common.warning'),
-        content: t('common.deleteConfirmByName', { name: currentRightSelectItem.value?.title }),
+        content: t('common.deleteConfirmByName', { name: item.title }),
         positiveText: t('common.confirm'),
         negativeText: t('common.cancel'),
         onPositiveClick: () => {
-          deletes([currentRightSelectItem.value?.id as number]).then(({ code, msg }) => {
+          deletes([item.id as number]).then(({ code, msg }) => {
             if (code === 0) {
               ms.success(t('common.deleteSuccess'))
               getList()
@@ -151,66 +359,91 @@ function handleRightMenuSelect(key: string | number) {
           })
         },
       })
-
-      break
-    default:
       break
   }
 }
 
-function handleContextMenu(e: MouseEvent, itemGroupIndex: number, item: Panel.ItemInfo) {
-  if (items.value[itemGroupIndex] && items.value[itemGroupIndex].sortStatus)
-    return
-
-  e.preventDefault()
+function handleContextMenu(event: MouseEvent, item: Panel.ItemInfo) {
+  event.preventDefault()
   currentRightSelectItem.value = item
   dropdownShow.value = false
   nextTick().then(() => {
     dropdownShow.value = true
-    dropdownMenuX.value = e.clientX
-    dropdownMenuY.value = e.clientY
+    dropdownMenuX.value = event.clientX
+    dropdownMenuY.value = event.clientY
   })
 }
 
 function onClickoutside() {
-  // message.info('clickoutside')
   dropdownShow.value = false
 }
 
-function handleEditSuccess(item: Panel.ItemInfo) {
+function handleEditSuccess() {
   getList()
 }
 
-function handleChangeNetwork(mode: PanelStateNetworkModeEnum) {
-  panelState.setNetworkMode(mode)
-  if (mode === PanelStateNetworkModeEnum.lan)
-    ms.success(t('panelHome.changeToLanModelSuccess'))
-
-  else
-    ms.success(t('panelHome.changeToWanModelSuccess'))
+function handleEditItem(item: Panel.ItemInfo) {
+  editItemInfoData.value = item
+  editItemInfoShow.value = true
+  currentAddItenIconGroupId.value = undefined
 }
 
-// 结束拖拽
-// function handleEndDrag(event: any, itemIconGroup: Panel.ItemIconGroup) {
-//   // console.log(event)
-//   // console.log(items.value)
-// }
+function handleAddItem(itemIconGroupId?: number) {
+  editItemInfoData.value = null
+  editItemInfoShow.value = true
+  currentAddItenIconGroupId.value = itemIconGroupId
+}
 
-function handleSaveSort(itemGroup: ItemGroup) {
-  const saveItems: Common.SortItemRequest[] = []
-  if (itemGroup.items) {
-    for (let i = 0; i < itemGroup.items.length; i++) {
-      const element = itemGroup.items[i]
-      saveItems.push({
-        id: element.id as number,
-        sort: i + 1,
-      })
+function openRename(group: ItemGroup) {
+  renameGroup.value = group
+  renameTitle.value = group.title ?? ''
+  renameModalShow.value = true
+}
+
+async function saveRename() {
+  const group = renameGroup.value
+  const title = renameTitle.value.trim()
+  if (!group || !title || renameSaving.value) {
+    renameModalShow.value = false
+    return
+  }
+  renameSaving.value = true
+  try {
+    const res = await editGroupApi<Panel.ItemIconGroup>({
+      id: group.id,
+      icon: group.icon ?? '',
+      title,
+      description: group.description ?? '',
+      groupType: group.groupType ?? 'website',
+      sort: group.sort,
+    })
+    if (res.code === 0) {
+      ms.success(t('common.editSuccess'))
+      getList()
     }
+    else {
+      ms.error(`${t('common.editFail')}:${res.msg}`)
+    }
+  }
+  catch {
+    ms.error(t('common.networkError'))
+  }
+  finally {
+    renameSaving.value = false
+    renameModalShow.value = false
+  }
+}
 
-    saveSort({ itemIconGroupId: itemGroup.id as number, sortItems: saveItems }).then(({ code, msg }) => {
+function handleSaveSort(group: ItemGroup) {
+  const saveItems: Common.SortItemRequest[] = []
+  if (group.items) {
+    for (let i = 0; i < group.items.length; i++)
+      saveItems.push({ id: group.items[i].id as number, sort: i + 1 })
+
+    saveSort({ itemIconGroupId: group.id as number, sortItems: saveItems }).then(({ code, msg }) => {
       if (code === 0) {
         ms.success(t('common.saveSuccess'))
-        itemGroup.sortStatus = false
+        group.sortStatus = false
       }
       else {
         ms.error(`${t('common.saveFail')}:${msg}`)
@@ -219,40 +452,57 @@ function handleSaveSort(itemGroup: ItemGroup) {
   }
 }
 
-function getDropdownMenuOptions() {
-  const dropdownMenuOptions = [
-    {
-      label: t('iconItem.newWindowOpen'),
-      key: 'newWindows',
-    },
+function toggleSortStatus(group: ItemGroup) {
+  group.sortStatus = !group.sortStatus
+  if (!group.sortStatus && group.id)
+    updateItemIconGroupByNet(group.id)
+}
 
-  ]
+function scrollToGroup(group: ItemGroup) {
+  const el = document.getElementById(`home-group-${group.id}`)
+  el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
 
-  if (currentRightSelectItem.value?.lanUrl && panelState.networkMode === PanelStateNetworkModeEnum.wan) {
-    dropdownMenuOptions.push({
-      label: t('panelHome.openLanUrl'),
-      key: 'openLanUrl',
-    })
+function handleScroll() {
+  const container = scrollContainerRef.value
+  if (!container)
+    return
+  let current: number | null = null
+  for (const group of filterGroups.value) {
+    const el = document.getElementById(`home-group-${group.id}`)
+    if (!el)
+      continue
+    if (el.getBoundingClientRect().top - container.getBoundingClientRect().top <= 80)
+      current = group.id as number
   }
+  activeGroupId.value = current
+}
 
-  if (currentRightSelectItem.value?.lanUrl && panelState.networkMode === PanelStateNetworkModeEnum.lan) {
-    dropdownMenuOptions.push({
-      label: t('panelHome.openWanUrl'),
-      key: 'openWanUrl',
-    })
-  }
+const themeOptions = computed(() => [
+  { label: t('ange.theme.system'), key: 'auto', icon: () => h(LineIcon, { name: 'monitor', size: 15 }) },
+  { label: t('ange.theme.light'), key: 'light', icon: () => h(LineIcon, { name: 'sun', size: 15 }) },
+  { label: t('ange.theme.dark'), key: 'dark', icon: () => h(LineIcon, { name: 'moon', size: 15 }) },
+])
+const currentThemeIcon = computed(() => {
+  if (appStore.theme === 'auto')
+    return isDark.value ? 'moon' : 'monitor'
+  return appStore.theme === 'dark' ? 'moon' : 'sun'
+})
 
-  if (authStore.visitMode === VisitMode.VISIT_MODE_LOGIN) {
-    dropdownMenuOptions.push({
-      label: t('common.edit'),
-      key: 'edit',
-    }, {
-      label: t('common.delete'),
-      key: 'delete',
-    })
-  }
+const languageOptions = computed(() => [
+  { label: t('ange.language.zhCN'), key: 'zh-CN' },
+  { label: t('ange.language.enUS'), key: 'en-US' },
+])
 
-  return dropdownMenuOptions
+const networkOptions = computed(() => [
+  { label: panelState.panelConfig.networkLabelPrimary || t('ange.home.linkPrimary'), key: String(PanelStateNetworkModeEnum.wan) },
+  { label: panelState.panelConfig.networkLabelSecondary || t('ange.home.linkSecondary'), key: String(PanelStateNetworkModeEnum.lan) },
+])
+
+function handleNetworkSelect(key: string | number) {
+  const mode = Number(key) === PanelStateNetworkModeEnum.lan ? PanelStateNetworkModeEnum.lan : PanelStateNetworkModeEnum.wan
+  panelState.setNetworkMode(mode)
+  ms.success(mode === PanelStateNetworkModeEnum.lan ? t('panelHome.changeToLanModelSuccess') : t('panelHome.changeToWanModelSuccess'))
 }
 
 // Bing 壁纸轮换逻辑
@@ -263,14 +513,10 @@ const currentBingIndex = ref(0)
 async function startBingRotation() {
   stopBingRotation()
   try {
-    // 获取 8 张 Bing 壁纸
     const res = await fetch('/api/openness/bingWallpaper?n=8')
     const data = await res.json()
     if (data.code === 0 && data.data?.urls && data.data.urls.length > 0) {
       bingImages.value = data.data.urls
-      // 如果当前没有壁纸，或者是Bing壁纸（通过URL判断），则设置为第一张
-      // 这里简化逻辑，直接设置为第一张，用户开启此功能就是为了看 Bing 壁纸
-      // 但为了体验，先查找当前壁纸是否在列表中，如果在，则从下一张开始
       const currentUrl = panelState.panelConfig.backgroundImageSrc
       let startIndex = 0
       if (currentUrl) {
@@ -278,14 +524,9 @@ async function startBingRotation() {
         if (foundIndex !== -1)
           startIndex = (foundIndex + 1) % bingImages.value.length
       }
-
       currentBingIndex.value = startIndex
-      // 立即应用（除非当前已经是列表中的第一张，避免刷新闪烁？不，用户可能刚开启，直接应用）
-      // 如果当前壁纸不在列表中，或者就是为了切换，直接设置
       if (bingImages.value[startIndex] !== currentUrl)
         panelState.panelConfig.backgroundImageSrc = bingImages.value[startIndex]
-
-      // 启动定时器
       const interval = (panelState.panelConfig.bingAutoRotateInterval || 60) * 60 * 1000
       rotateTimer = setInterval(() => {
         currentBingIndex.value = (currentBingIndex.value + 1) % bingImages.value.length
@@ -314,340 +555,341 @@ watch(() => panelState.panelConfig.bingAutoRotate, (newVal) => {
 
 watch(() => panelState.panelConfig.bingAutoRotateInterval, (newVal) => {
   if (panelState.panelConfig.bingAutoRotate)
-    startBingRotation() // 重启以应用新间隔
+    startBingRotation()
+})
+
+onMounted(() => {
+  updateLocalUserInfo()
+  loadCollapse()
+  getList()
+  panelState.updatePanelConfigByCloud()
+  if (panelState.panelConfig.logoText)
+    setTitle(panelState.panelConfig.logoText)
 })
 
 onUnmounted(() => {
   stopBingRotation()
 })
 
-onMounted(() => {
-  // 更新用户信息
-  updateLocalUserInfo()
-  getList()
-
-  // 更新同步云端配置
-  panelState.updatePanelConfigByCloud()
-
-  // 设置标题
-  if (panelState.panelConfig.logoText)
-    setTitle(panelState.panelConfig.logoText)
+onBeforeUnmount(() => {
+  scrollContainerRef.value?.removeEventListener('scroll', handleScroll)
 })
 
-// 前端搜索过滤
-function itemFrontEndSearch(keyword?: string) {
-  keyword = keyword?.trim()
-  if (keyword !== '' && panelState.panelConfig.searchBoxSearchIcon) {
-    const filteredData = ref<ItemGroup[]>([])
-    for (let i = 0; i < items.value.length; i++) {
-      const element = items.value[i].items?.filter((item: Panel.ItemInfo) => {
-        return (
-          item.title.toLowerCase().includes(keyword?.toLowerCase() ?? '')
-          || item.url.toLowerCase().includes(keyword?.toLowerCase() ?? '')
-          || item.description?.toLowerCase().includes(keyword?.toLowerCase() ?? '')
-        )
-      })
-      if (element && element.length > 0)
-        filteredData.value.push({ items: element, hoverStatus: false })
-    }
-    filterItems.value = filteredData.value
-  }
-  else {
-    filterItems.value = items.value
-  }
-}
-
-function handleSetHoverStatus(groupIndex: number, hoverStatus: boolean) {
-  if (items.value[groupIndex])
-    items.value[groupIndex].hoverStatus = hoverStatus
-}
-
-function handleSetSortStatus(groupIndex: number, sortStatus: boolean) {
-  if (items.value[groupIndex])
-    items.value[groupIndex].sortStatus = sortStatus
-
-  // 并未保存排序重新更新数据
-  if (!sortStatus) {
-    // 单独更新组
-    if (items.value[groupIndex] && items.value[groupIndex].id)
-      updateItemIconGroupByNet(groupIndex, items.value[groupIndex].id as number)
-  }
-}
-
-function handleEditItem(item: Panel.ItemInfo) {
-  editItemInfoData.value = item
-  editItemInfoShow.value = true
-  currentAddItenIconGroupId.value = undefined
-}
-
-function handleAddItem(itemIconGroupId?: number) {
-  editItemInfoData.value = null
-  editItemInfoShow.value = true
-  if (itemIconGroupId)
-    currentAddItenIconGroupId.value = itemIconGroupId
+function handWindowIframeIdLoad() {
+  windowIframeIsLoad.value = false
 }
 </script>
 
 <template>
-  <div class="w-full h-full sun-main">
-    <div
-      class="cover wallpaper" :style="{
-        filter: `blur(${panelState.panelConfig.backgroundBlur}px)`,
-        background: `url(${panelState.panelConfig.backgroundImageSrc}) no-repeat`,
-        backgroundSize: 'cover',
-        backgroundPosition: 'center',
-      }"
-    />
-    <div class="mask" :style="{ backgroundColor: `rgba(0,0,0,${panelState.panelConfig.backgroundMaskNumber})` }" />
-    <div ref="scrollContainerRef" class="absolute w-full h-full overflow-auto">
+  <div class="home-shell" :class="{ 'is-clean': cleanCanvas }">
+    <img
+      v-if="!cleanCanvas"
+      class="home-wallpaper"
+      :src="panelState.panelConfig.backgroundImageSrc"
+      alt=""
+      draggable="false"
+      :style="{ filter: `blur(${panelState.panelConfig.backgroundBlur || 0}px)` }"
+    >
+    <div class="home-mask" :style="{ background: cleanCanvas ? 'var(--sp-canvas)' : `rgba(0,0,0,${maskOpacity})` }" />
+
+    <div ref="scrollContainerRef" class="home-scroll">
       <div
-        class="p-2.5 mx-auto"
+        class="home-content"
         :style="{
-          marginTop: `${panelState.panelConfig.marginTop}%`,
-          marginBottom: `${panelState.panelConfig.marginBottom}%`,
-          maxWidth: (panelState.panelConfig.maxWidth ?? '1200') + panelState.panelConfig.maxWidthUnit,
+          marginTop: `${panelState.panelConfig.marginTop ?? 35}px`,
+          marginBottom: `${panelState.panelConfig.marginBottom ?? 35}px`,
+          maxWidth: `calc(${panelState.panelConfig.maxWidth ?? 1200}${panelState.panelConfig.maxWidthUnit || 'px'} + ${((panelState.panelConfig.marginX ?? 50)) * 2}px)`,
         }"
       >
-        <!-- 头 -->
-        <div class="mx-[auto] w-[80%]">
-          <div class="flex mx-[auto] items-center justify-center text-white">
-            <div class="logo">
-              <span class="text-2xl md:text-6xl font-bold text-shadow">
-                {{ panelState.panelConfig.logoText }}
-              </span>
-            </div>
-            <div class="divider text-base lg:text-2xl mx-[10px]">
-              |
-            </div>
-            <div class="text-shadow">
-              <Clock :hide-second="!panelState.panelConfig.clockShowSecond" />
-            </div>
+        <!-- 顶栏 -->
+        <header class="sp-topbar" :class="{ 'without-search': !panelState.panelConfig.searchBoxShow }">
+          <div class="sp-mode-switcher sp-glass" role="tablist">
+            <button
+              type="button"
+              class="sp-mode-btn"
+              :class="{ active: viewMode === 'website' }"
+              role="tab"
+              :aria-selected="viewMode === 'website'"
+              @click="viewMode = 'website'"
+            >
+              <LineIcon name="layout-grid" :size="14" />
+              <span>{{ $t('ange.home.modeWebsite') }}</span>
+              <span class="sp-mode-count">{{ modeWebsiteCount }}</span>
+            </button>
+            <button
+              type="button"
+              class="sp-mode-btn"
+              :class="{ active: viewMode === 'webpage' }"
+              role="tab"
+              :aria-selected="viewMode === 'webpage'"
+              @click="viewMode = 'webpage'"
+            >
+              <LineIcon name="bookmark" :size="14" />
+              <span>{{ $t('ange.home.modeWebpage') }}</span>
+              <span class="sp-mode-count">{{ modeWebpageCount }}</span>
+            </button>
           </div>
-          <div v-if="panelState.panelConfig.searchBoxShow" class="flex mt-[20px] mx-auto sm:w-full lg:w-[80%]">
-            <SearchBox @itemSearch="itemFrontEndSearch" />
+
+          <div v-if="panelState.panelConfig.searchBoxShow" class="sp-search-wrap">
+            <SearchBox @item-search="(v: string) => searchTerm = v" />
+          </div>
+
+          <div class="sp-tools sp-glass">
+            <NDropdown v-if="panelState.panelConfig.netModeChangeButtonShow" trigger="click" placement="bottom-end" :options="networkOptions" @select="handleNetworkSelect">
+              <button type="button" class="sp-tool-btn" :title="$t('ange.settings.networkLabels')" :aria-label="$t('ange.settings.networkLabels')">
+                <LineIcon name="arrow-left-right" :size="15" />
+              </button>
+            </NDropdown>
+            <NDropdown trigger="click" placement="bottom-end" :options="themeOptions" :value="appStore.theme" @select="(key: any) => appStore.setTheme(key)">
+              <button type="button" class="sp-tool-btn" :title="$t('ange.theme.label')" :aria-label="$t('ange.theme.label')">
+                <LineIcon :name="currentThemeIcon" :size="15" />
+              </button>
+            </NDropdown>
+            <NDropdown trigger="click" placement="bottom-end" :options="languageOptions" :value="appStore.language" @select="(key: any) => appStore.setLanguage(key)">
+              <button type="button" class="sp-tool-btn" :title="$t('ange.language.label')" :aria-label="$t('ange.language.label')">
+                <LineIcon name="languages" :size="15" />
+              </button>
+            </NDropdown>
+            <button
+              v-if="filterGroups.length"
+              type="button"
+              class="sp-tool-btn"
+              :title="allCollapsed ? $t('ange.home.expandAll') : $t('ange.home.collapseAll')"
+              :aria-label="allCollapsed ? $t('ange.home.expandAll') : $t('ange.home.collapseAll')"
+              @click="toggleAllCollapse"
+            >
+              <LineIcon :name="allCollapsed ? 'maximize-2' : 'minimize-2'" :size="15" />
+            </button>
+            <button v-if="isLoggedIn" type="button" class="sp-tool-btn" :title="$t('appLauncher.title')" :aria-label="$t('appLauncher.title')" @click="settingModalShow = true">
+              <LineIcon name="settings" :size="15" />
+            </button>
+            <button v-else type="button" class="sp-tool-btn" :title="$t('panelHome.goToLogin')" :aria-label="$t('panelHome.goToLogin')" @click="router.push('/login')">
+              <LineIcon name="log-in" :size="15" />
+            </button>
+          </div>
+        </header>
+
+        <!-- 主视觉 -->
+        <section v-if="panelState.panelConfig.brandShow" class="sp-hero">
+          <div class="sp-hero-brand">
+            <img v-if="panelState.panelConfig.logoImageSrc" class="sp-hero-logo" :src="panelState.panelConfig.logoImageSrc" alt="">
+            <span class="sp-hero-title">{{ panelState.panelConfig.logoText }}</span>
+          </div>
+          <Clock :hide-second="!panelState.panelConfig.clockShowSecond" :date-show="panelState.panelConfig.dateShow ?? true" />
+        </section>
+
+        <!-- 系统监控状态 -->
+        <div
+          v-if="panelState.panelConfig.systemMonitorShow
+            && ((panelState.panelConfig.systemMonitorPublicVisitModeShow && authStore.visitMode === VisitMode.VISIT_MODE_PUBLIC)
+              || isLoggedIn)"
+          class="home-monitor"
+        >
+          <SystemMonitor
+            :allow-edit="isLoggedIn"
+            :show-title="panelState.panelConfig.systemMonitorShowTitle"
+          />
+        </div>
+
+        <!-- 分组列表 -->
+        <div class="home-groups">
+          <section
+            v-for="group in filterGroups"
+            :id="`home-group-${group.id}`"
+            :key="group.id"
+            class="sp-group-section"
+          >
+            <div class="sp-group-head">
+              <button type="button" class="sp-group-toggle" :aria-expanded="!isCollapsed(group)" @click="toggleCollapse(group)">
+                <LineIcon name="chevron-down" :size="14" class="sp-group-chevron" :class="{ collapsed: isCollapsed(group) }" />
+                <span class="sp-group-title">{{ group.title }}</span>
+                <span class="sp-group-count">{{ group.items?.length ?? 0 }}</span>
+              </button>
+
+              <div v-if="isLoggedIn" class="sp-group-actions">
+                <button v-if="!isCollapsed(group)" type="button" class="sp-group-action" :title="group.sortStatus ? $t('common.reset') : $t('common.sort')" @click="toggleSortStatus(group)">
+                  <LineIcon :name="group.sortStatus ? 'rotate-ccw' : 'grip-vertical'" :size="14" />
+                </button>
+                <button type="button" class="sp-group-action" :title="$t('common.add')" @click="handleAddItem(group.id)">
+                  <LineIcon name="plus" :size="15" />
+                </button>
+                <button type="button" class="sp-group-action" :title="$t('common.edit')" @click="openRename(group)">
+                  <LineIcon name="square-pen" :size="14" />
+                </button>
+                <button v-if="group.sortStatus" type="button" class="sp-group-action is-accent" :title="$t('common.saveSort')" @click="handleSaveSort(group)">
+                  <LineIcon name="save" :size="14" />
+                </button>
+              </div>
+            </div>
+
+            <div v-show="!isCollapsed(group)" class="sp-group-body">
+              <div v-if="!group.items" class="sp-group-skeleton">
+                <NSkeleton height="84px" width="84px" :sharp="false" class="sp-skel" />
+                <NSkeleton height="84px" width="84px" :sharp="false" class="sp-skel" />
+                <NSkeleton height="84px" width="84px" :sharp="false" class="sp-skel" />
+                <NSkeleton height="84px" width="84px" :sharp="false" class="sp-skel" />
+              </div>
+
+              <template v-else>
+                <!-- 网站宫格 -->
+                <template v-if="viewMode === 'website'">
+                  <VueDraggable
+                    v-model="group.items"
+                    item-key="sort"
+                    :animation="300"
+                    :disabled="!group.sortStatus"
+                    :class="panelState.panelConfig.iconStyle === PanelPanelConfigStyleEnum.info ? 'grid-detail' : 'grid-compact'"
+                  >
+                    <div
+                      v-for="item in group.items"
+                      :key="item.id"
+                      :class="group.sortStatus ? 'cursor-move' : 'cursor-pointer'"
+                      :title="item.description"
+                      @click="group.sortStatus ? handleEditItem({ ...item }) : handleItemClick(item, $event)"
+                      @contextmenu="handleContextMenu($event, item)"
+                    >
+                      <AppIcon
+                        :item-info="item"
+                        :icon-text-color="panelState.panelConfig.iconTextColor"
+                        :icon-text-info-hide-description="panelState.panelConfig.iconTextInfoHideDescription || false"
+                        :icon-text-icon-hide-title="panelState.panelConfig.iconTextIconHideTitle || false"
+                        :icon-style="panelState.panelConfig.iconStyle ?? PanelPanelConfigStyleEnum.icon"
+                      />
+                    </div>
+
+                    <div v-if="group.items.length === 0 && isLoggedIn" class="sp-empty-tile" @click="handleAddItem(group.id)">
+                      <div class="sp-empty-tile-surface">
+                        <LineIcon name="plus" :size="22" />
+                      </div>
+                      <span class="sp-empty-tile-label">{{ $t('iconItem.add') }}</span>
+                    </div>
+                    <div v-if="group.items.length === 0 && !isLoggedIn" class="sp-empty-text">
+                      {{ $t('ange.common.empty') }}
+                    </div>
+                  </VueDraggable>
+                </template>
+
+                <!-- 网页收藏行 -->
+                <template v-else>
+                  <div v-if="group.items.length === 0 && !isLoggedIn" class="sp-empty-text">
+                    {{ $t('ange.common.empty') }}
+                  </div>
+                  <div v-else class="bookmark-list">
+                    <div v-if="group.items.length === 0 && isLoggedIn" class="sp-empty-row" @click="handleAddItem(group.id)">
+                      <LineIcon name="plus" :size="15" />
+                      <span>{{ $t('iconItem.add') }}</span>
+                    </div>
+                    <template v-for="item in group.items" :key="item.id">
+                      <BookmarkRow
+                        :item="item"
+                        :allow-edit="isLoggedIn"
+                        @open="(i, e) => group.sortStatus ? handleEditItem({ ...i }) : handleItemClick(i, e)"
+                        @edit="handleEditItem"
+                        @delete="(i) => { currentRightSelectItem = i; handleRightMenuSelect('delete') }"
+                        @pin="togglePin"
+                        @contextmenu="handleContextMenu"
+                      />
+                    </template>
+                  </div>
+                </template>
+              </template>
+            </div>
+          </section>
+
+          <div v-if="filterGroups.length === 0" class="sp-all-empty">
+            <LineIcon name="sparkles" :size="26" />
+            <p>{{ searchTerm ? $t('ange.home.noSearchResult') : $t('ange.home.noGroups') }}</p>
           </div>
         </div>
 
-        <!-- 应用盒子 -->
-        <div :style="{ marginLeft: `${panelState.panelConfig.marginX}px`, marginRight: `${panelState.panelConfig.marginX}px` }">
-          <!-- 系统监控状态 -->
-          <div
-            v-if="panelState.panelConfig.systemMonitorShow
-              && ((panelState.panelConfig.systemMonitorPublicVisitModeShow && authStore.visitMode === VisitMode.VISIT_MODE_PUBLIC)
-                || authStore.visitMode === VisitMode.VISIT_MODE_LOGIN)"
-            class="flex mx-auto"
-          >
-            <SystemMonitor
-              :allow-edit="authStore.visitMode === VisitMode.VISIT_MODE_LOGIN"
-              :show-title="panelState.panelConfig.systemMonitorShowTitle"
-            />
-          </div>
-
-          <!-- 组纵向排列 -->
-          <div
-            v-for="(itemGroup, itemGroupIndex) in filterItems" :key="itemGroupIndex"
-            class="item-list mt-[50px]"
-            :class="itemGroup.sortStatus ? 'shadow-2xl border shadow-[0_0_30px_10px_rgba(0,0,0,0.3)]  p-[10px] rounded-2xl' : ''"
-            @mouseenter="handleSetHoverStatus(itemGroupIndex, true)"
-            @mouseleave="handleSetHoverStatus(itemGroupIndex, false)"
-          >
-            <!-- 分组标题 -->
-            <div class="text-white text-xl font-extrabold mb-[20px] ml-[10px] flex items-center">
-              <span class="group-title text-shadow">
-                {{ itemGroup.title }}
-              </span>
-              <div
-                v-if="authStore.visitMode === VisitMode.VISIT_MODE_LOGIN"
-                class="group-buttons ml-2 delay-100 transition-opacity flex"
-                :class="itemGroup.hoverStatus ? 'opacity-100' : 'opacity-0'"
-              >
-                <span class="mr-2 cursor-pointer" :title="t('common.add')" @click="handleAddItem(itemGroup.id)">
-                  <SvgIcon class="text-white font-xl" icon="typcn:plus" />
-                </span>
-                <span class="mr-2 cursor-pointer " :title="t('common.sort')" @click="handleSetSortStatus(itemGroupIndex, !itemGroup.sortStatus)">
-                  <SvgIcon class="text-white font-xl" icon="ri:drag-drop-line" />
-                </span>
-              </div>
-            </div>
-
-            <!-- 详情图标 -->
-            <div v-if="panelState.panelConfig.iconStyle === PanelPanelConfigStyleEnum.info">
-              <div v-if="itemGroup.items">
-                <VueDraggable
-                  v-model="itemGroup.items" item-key="sort" :animation="300"
-                  class="icon-info-box"
-                  filter=".not-drag"
-                  :disabled="!itemGroup.sortStatus"
-                >
-                  <div v-for="item, index in itemGroup.items" :key="index" :title="item.description" @contextmenu="(e) => handleContextMenu(e, itemGroupIndex, item)">
-                    <AppIcon
-                      :class="itemGroup.sortStatus ? 'cursor-move' : 'cursor-pointer'"
-                      :item-info="item"
-                      :icon-text-color="panelState.panelConfig.iconTextColor"
-                      :icon-text-info-hide-description="panelState.panelConfig.iconTextInfoHideDescription || false"
-                      :icon-text-icon-hide-title="panelState.panelConfig.iconTextIconHideTitle || false"
-                      :style="0"
-                      @click="handleItemClick(itemGroupIndex, item)"
-                    />
-                  </div>
-
-                  <div v-if="itemGroup.items.length === 0" class="not-drag">
-                    <AppIcon
-                      :class="itemGroup.sortStatus ? 'cursor-move' : 'cursor-pointer'"
-                      :item-info="{ icon: { itemType: 3, text: 'subway:add' }, title: t('common.add'), url: '', openMethod: 0 }"
-                      :icon-text-color="panelState.panelConfig.iconTextColor"
-                      :icon-text-info-hide-description="panelState.panelConfig.iconTextInfoHideDescription || false"
-                      :icon-text-icon-hide-title="panelState.panelConfig.iconTextIconHideTitle || false"
-                      :style="0"
-                      @click="handleAddItem(itemGroup.id)"
-                    />
-                  </div>
-                </VueDraggable>
-              </div>
-            </div>
-
-            <!-- APP图标宫型盒子 -->
-            <div v-if="panelState.panelConfig.iconStyle === PanelPanelConfigStyleEnum.icon">
-              <div v-if="itemGroup.items">
-                <VueDraggable
-                  v-model="itemGroup.items" item-key="sort" :animation="300"
-                  class="icon-small-box"
-
-                  filter=".not-drag"
-                  :disabled="!itemGroup.sortStatus"
-                >
-                  <div v-for="item, index in itemGroup.items" :key="index" :title="item.description" @contextmenu="(e) => handleContextMenu(e, itemGroupIndex, item)">
-                    <AppIcon
-                      :class="itemGroup.sortStatus ? 'cursor-move' : 'cursor-pointer'"
-                      :item-info="item"
-                      :icon-text-color="panelState.panelConfig.iconTextColor"
-                      :icon-text-info-hide-description="!panelState.panelConfig.iconTextInfoHideDescription"
-                      :icon-text-icon-hide-title="panelState.panelConfig.iconTextIconHideTitle || false"
-                      :style="1"
-                      @click="handleItemClick(itemGroupIndex, item)"
-                    />
-                  </div>
-
-                  <div v-if="itemGroup.items.length === 0" class="not-drag">
-                    <AppIcon
-                      class="cursor-pointer"
-                      :item-info="{ icon: { itemType: 3, text: 'subway:add' }, title: $t('common.add'), url: '', openMethod: 0 }"
-                      :icon-text-color="panelState.panelConfig.iconTextColor"
-                      :icon-text-info-hide-description="!panelState.panelConfig.iconTextInfoHideDescription"
-                      :icon-text-icon-hide-title="panelState.panelConfig.iconTextIconHideTitle || false"
-                      :style="1"
-                      @click="handleAddItem(itemGroup.id)"
-                    />
-                  </div>
-                </vuedraggable>
-              </div>
-            </div>
-
-            <!-- 编辑栏 -->
-            <div v-if="itemGroup.sortStatus" class="flex mt-[10px]">
-              <div>
-                <NButton color="#2a2a2a6b" @click="handleSaveSort(itemGroup)">
-                  <template #icon>
-                    <SvgIcon class="text-white font-xl" icon="material-symbols:save" />
-                  </template>
-                  <div>
-                    {{ $t('common.saveSort') }}
-                  </div>
-                </NButton>
-              </div>
-            </div>
-          </div>
-        </div>
-        <div class="mt-5 footer" v-html="panelState.panelConfig.footerHtml" />
+        <div class="home-footer" v-html="panelState.panelConfig.footerHtml" />
       </div>
     </div>
+
+    <!-- 左侧目录导航 -->
+    <nav v-if="filterGroups.length > 1" class="sp-rail" :aria-label="$t('ange.home.railLabel')">
+      <button
+        v-for="group in filterGroups"
+        :key="group.id"
+        type="button"
+        class="sp-rail-dot"
+        :class="{ active: activeGroupId === group.id }"
+        :title="group.title"
+        :aria-label="group.title"
+        @click="scrollToGroup(group)"
+      />
+    </nav>
 
     <!-- 右键菜单 -->
     <NDropdown
-      placement="bottom-start" trigger="manual" :x="dropdownMenuX" :y="dropdownMenuY"
-      :options="getDropdownMenuOptions()" :show="dropdownShow" :on-clickoutside="onClickoutside" @select="handleRightMenuSelect"
+      placement="bottom-start"
+      trigger="manual"
+      :x="dropdownMenuX"
+      :y="dropdownMenuY"
+      :options="buildContextOptions()"
+      :show="dropdownShow"
+      :on-clickoutside="onClickoutside"
+      @select="handleRightMenuSelect"
     />
 
-    <!-- 悬浮按钮 -->
-    <div class="fixed-element shadow-[0_0_10px_2px_rgba(0,0,0,0.2)]">
-      <NButtonGroup size="large">
-        <!-- 网络模式切换按钮组 -->
-        <NButton
-          v-if="panelState.networkMode === PanelStateNetworkModeEnum.lan && panelState.panelConfig.netModeChangeButtonShow" color="#2a2a2a6b"
-          :title="t('panelHome.changeToWanModel')" @click="handleChangeNetwork(PanelStateNetworkModeEnum.wan)"
-        >
-          <template #icon>
-            <SvgIcon class="text-white font-xl" icon="material-symbols:lan-outline-rounded" />
-          </template>
-        </NButton>
+    <!-- 悬浮：编辑器 / 设置 -->
+    <AppStarter v-model:visible="settingModalShow" />
+    <EditItem v-model:visible="editItemInfoShow" :item-info="editItemInfoData" :item-group-id="currentAddItenIconGroupId" @done="handleEditSuccess" />
 
-        <NButton
-          v-if="panelState.networkMode === PanelStateNetworkModeEnum.wan && panelState.panelConfig.netModeChangeButtonShow" color="#2a2a2a6b"
-          :title="t('panelHome.changeToLanModel')" @click="handleChangeNetwork(PanelStateNetworkModeEnum.lan)"
-        >
-          <template #icon>
-            <SvgIcon class="text-white font-xl" icon="mdi:wan" />
-          </template>
-        </NButton>
-
-        <NButton v-if="authStore.visitMode === VisitMode.VISIT_MODE_LOGIN" color="#2a2a2a6b" @click="settingModalShow = !settingModalShow">
-          <template #icon>
-            <SvgIcon class="text-white font-xl" icon="majesticons-applications" />
-          </template>
-        </NButton>
-
-        <NButton v-if="authStore.visitMode === VisitMode.VISIT_MODE_PUBLIC" color="#2a2a2a6b" :title="$t('panelHome.goToLogin')" @click="router.push('/login')">
-          <template #icon>
-            <SvgIcon class="text-white font-xl" icon="material-symbols:account-circle" />
-          </template>
-        </NButton>
-      </NButtonGroup>
-
-      <AppStarter v-model:visible="settingModalShow" />
-      <!-- <Setting v-model:visible="settingModalShow" /> -->
-    </div>
-
-    <NBackTop
-      :listen-to="() => scrollContainerRef"
-      :right="10"
-      :bottom="10"
-      style="background-color:transparent;border: none;box-shadow: none;"
+    <!-- 分组重命名 -->
+    <NModal
+      v-model:show="renameModalShow"
+      preset="card"
+      style="max-width: 360px; border-radius: var(--sp-ui-radius-lg);"
+      :title="$t('ange.home.renameGroup')"
+      :bordered="false"
+      role="dialog"
+      aria-modal="true"
     >
-      <div class="shadow-[0_0_10px_2px_rgba(0,0,0,0.2)]">
-        <NButton color="#2a2a2a6b">
-          <template #icon>
-            <SvgIcon class="text-white font-xl" icon="icon-park-outline:to-top" />
-          </template>
-        </NButton>
+      <NInput v-model:value="renameTitle" maxlength="50" :placeholder="$t('apps.itemGroupManage.groupName')" @keydown.enter="saveRename" />
+      <template #action>
+        <div class="sp-modal-actions">
+          <NButton quaternary @click="renameModalShow = false">
+            {{ $t('common.cancel') }}
+          </NButton>
+          <NButton type="primary" :loading="renameSaving" @click="saveRename">
+            {{ $t('common.save') }}
+          </NButton>
+        </div>
+      </template>
+    </NModal>
+
+    <NBackTop :listen-to="() => scrollContainerRef" :right="14" :bottom="14">
+      <div class="sp-backtop sp-glass" :title="$t('ange.home.backTop')">
+        <LineIcon name="arrow-up" :size="15" />
       </div>
     </NBackTop>
 
-    <EditItem v-model:visible="editItemInfoShow" :item-info="editItemInfoData" :item-group-id="currentAddItenIconGroupId" @done="handleEditSuccess" />
-
-    <!-- 弹窗 -->
+    <!-- iframe 弹窗 -->
     <NModal
-      v-model:show="windowShow" :mask-closable="false" preset="card"
-      style="max-width: 1000px;height: 600px;border-radius: 1rem;" :bordered="true" size="small" role="dialog"
+      v-model:show="windowShow"
+      :mask-closable="false"
+      preset="card"
+      style="max-width: 1000px; height: 600px; border-radius: var(--sp-ui-radius-lg);"
+      :bordered="true"
+      size="small"
+      role="dialog"
       aria-modal="true"
     >
       <template #header>
-        <div class="flex items-center">
-          <span class="mr-[20px]">
-            {{ windowTitle }}
-          </span>
-
+        <div class="sp-iframe-header">
+          <span class="sp-iframe-title">{{ windowTitle }}</span>
           <NSpin v-if="windowIframeIsLoad" size="small" />
         </div>
       </template>
-      <div class="w-full h-full rounded-2xl overflow-hidden border dark:border-zinc-700">
-        <div v-if="windowIframeIsLoad" class="flex flex-col p-5">
-          <NSkeleton height="50px" width="100%" class="rounded-lg" />
-          <NSkeleton height="180px" width="100%" class="mt-[20px] rounded-lg" />
-          <NSkeleton height="180px" width="100%" class="mt-[20px] rounded-lg" />
-        </div>
+      <div class="sp-iframe-body">
+        <NSpin v-if="windowIframeIsLoad" style="height: 100%;" content-style="height:100%; display:flex; align-items:center; justify-content:center;" />
         <iframe
-          v-show="!windowIframeIsLoad" id="windowIframeId" ref="windowIframeRef" :src="windowSrc"
-          class="w-full h-full" frameborder="0" @load="handWindowIframeIdLoad"
+          v-show="!windowIframeIsLoad"
+          class="sp-iframe"
+          :src="windowSrc"
+          frameborder="0"
+          @load="handWindowIframeIdLoad"
         />
       </div>
     </NModal>
@@ -658,66 +900,554 @@ function handleAddItem(itemIconGroupId?: number) {
 body,
 html {
   overflow: hidden;
-  background-color: rgb(54, 54, 54);
+  background-color: var(--sp-canvas);
 }
 </style>
 
 <style scoped>
-.mask {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-}
-
-.sun-main {
-  user-select: none;
-}
-
-.cover {
-  position: absolute;
+.home-shell {
+  position: relative;
   width: 100%;
   height: 100%;
   overflow: hidden;
-  /* background: url(@/assets/start_sky.jpg) no-repeat; */
-
-  transform: scale(1.05);
+  user-select: none;
 }
 
-.text-shadow {
-  text-shadow: 2px 2px 50px rgb(0, 0, 0);
+.home-wallpaper {
+  position: absolute;
+  inset: -40px;
+  width: calc(100% + 80px);
+  height: calc(100% + 80px);
+  object-fit: cover;
+  transform: scale(1.02);
+  transition: filter .4s var(--sp-ease);
 }
 
-.app-icon-text-shadow {
-  text-shadow: 2px 2px 5px rgb(0, 0, 0);
+.home-mask {
+  position: absolute;
+  inset: 0;
+  transition: background .3s var(--sp-ease);
 }
 
-.fixed-element {
+.home-scroll {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+.home-content {
+  position: relative;
+  margin: 0 auto;
+  padding: 0 max(20px, calc((100% - var(--sp-content-max, 1300px)) / 2 + var(--sp-content-pad, 50px)));
+  padding-left: var(--sp-content-pad, 50px);
+  padding-right: var(--sp-content-pad, 50px);
+}
+
+/* topbar */
+.sp-topbar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 560px) auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 42px;
+}
+
+.sp-topbar.without-search {
+  grid-template-columns: auto auto;
+}
+
+.sp-topbar.without-search .sp-tools {
+  justify-self: end;
+}
+
+.sp-glass {
+  border-radius: var(--sp-ui-radius);
+  background: var(--sp-control-bg);
+  -webkit-backdrop-filter: var(--sp-control-blur);
+  backdrop-filter: var(--sp-control-blur);
+  border: 1px solid var(--sp-bg-border);
+  box-shadow: var(--sp-shadow-sm);
+}
+
+.sp-mode-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+}
+
+.sp-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--sp-bg-text-muted);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 550;
+  cursor: pointer;
+  transition: background-color var(--sp-dur-fast) var(--sp-ease), color var(--sp-dur-fast) var(--sp-ease), box-shadow var(--sp-dur-fast) var(--sp-ease);
+}
+
+.sp-mode-btn:hover {
+  color: var(--sp-bg-text);
+  background: var(--sp-control-bg-hover);
+}
+
+.sp-mode-btn.active {
+  color: var(--sp-bg-text);
+  background: var(--sp-tabs-active-bg);
+  box-shadow: var(--sp-shadow-sm);
+}
+
+.sp-mode-count {
+  min-width: 18px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 5px;
+  border-radius: var(--sp-ui-radius-pill);
+  background: var(--sp-accent-tint);
+  color: inherit;
+  font-family: var(--sp-font-mono);
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.sp-search-wrap {
+  width: 100%;
+  max-width: 560px;
+  justify-self: center;
+}
+
+.sp-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+}
+
+.sp-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--sp-bg-text-muted);
+  cursor: pointer;
+  transition: background-color var(--sp-dur-fast) var(--sp-ease), color var(--sp-dur-fast) var(--sp-ease), box-shadow var(--sp-dur-fast) var(--sp-ease);
+}
+
+.sp-tool-btn:hover {
+  color: var(--sp-bg-text);
+  background: var(--sp-control-bg-hover);
+  box-shadow: var(--sp-control-hover-glow);
+}
+
+/* hero */
+.sp-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin: 42px 0 34px;
+  text-align: center;
+}
+
+.sp-hero-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.sp-hero-logo {
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+  object-fit: cover;
+  box-shadow: var(--sp-shadow-md);
+}
+
+.sp-hero-title {
+  color: var(--sp-bg-text);
+  font-size: 28px;
+  font-weight: 650;
+  letter-spacing: -.035em;
+  line-height: 1.2;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, .45);
+}
+
+/* monitor */
+.home-monitor {
+  margin-bottom: 28px;
+}
+
+/* groups */
+.home-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 35px;
+}
+
+.sp-group-section {
+  scroll-margin-top: 80px;
+}
+
+.sp-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+  min-height: 30px;
+}
+
+.sp-group-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.sp-group-chevron {
+  color: var(--sp-bg-text-muted);
+  transition: transform var(--sp-dur-fast) var(--sp-ease);
+}
+
+.sp-group-chevron.collapsed {
+  transform: rotate(-90deg);
+}
+
+.sp-group-title {
+  color: var(--sp-bg-text);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -.02em;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, .4);
+}
+
+.sp-group-count {
+  display: inline-flex;
+  align-items: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--sp-ui-radius-pill);
+  background: var(--sp-control-bg);
+  color: var(--sp-bg-text-muted);
+  font-family: var(--sp-font-mono);
+  font-size: 10.5px;
+  font-weight: 650;
+  -webkit-backdrop-filter: var(--sp-control-blur);
+  backdrop-filter: var(--sp-control-blur);
+}
+
+.sp-group-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity var(--sp-dur-fast) var(--sp-ease);
+}
+
+.sp-group-section:hover .sp-group-actions {
+  opacity: 1;
+}
+
+.sp-group-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--sp-bg-text-muted);
+  cursor: pointer;
+  transition: background-color var(--sp-dur-fast) var(--sp-ease), color var(--sp-dur-fast) var(--sp-ease);
+}
+
+.sp-group-action:hover {
+  background: var(--sp-control-bg-hover);
+  color: var(--sp-bg-text);
+}
+
+.sp-group-action.is-accent {
+  color: var(--sp-bg-text);
+  background: var(--sp-accent-tint);
+}
+
+.sp-group-skeleton {
+  display: flex;
+  gap: 18px;
+}
+
+.sp-skel {
+  border-radius: var(--sp-ui-radius) !important;
+  background: var(--sp-icon-skeleton-bg) !important;
+}
+
+/* grids */
+.grid-compact {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 18px;
+  justify-items: start;
+}
+
+.grid-detail {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 520px) {
+  .grid-compact {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  .grid-detail {
+    grid-template-columns: 1fr;
+  }
+}
+
+.bookmark-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* empty states */
+.sp-empty-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+}
+
+.sp-empty-tile-surface {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 84px;
+  height: 84px;
+  border-radius: var(--sp-ui-radius);
+  border: 1px dashed var(--sp-bg-border);
+  background: var(--sp-control-bg);
+  color: var(--sp-bg-text-muted);
+  -webkit-backdrop-filter: var(--sp-control-blur);
+  backdrop-filter: var(--sp-control-blur);
+  transition: border-color var(--sp-dur-fast) var(--sp-ease), color var(--sp-dur-fast) var(--sp-ease), box-shadow var(--sp-dur-fast) var(--sp-ease);
+}
+
+.sp-empty-tile:hover .sp-empty-tile-surface {
+  border-color: var(--sp-hover-border);
+  color: var(--sp-bg-text);
+  box-shadow: var(--sp-control-hover-glow);
+}
+
+.sp-empty-tile-label {
+  color: var(--sp-bg-text-muted);
+  font-size: 12px;
+}
+
+.sp-empty-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 44px;
+  border: 1px dashed var(--sp-bg-border);
+  border-radius: var(--sp-ui-radius-sm);
+  color: var(--sp-bg-text-muted);
+  cursor: pointer;
+  transition: border-color var(--sp-dur-fast) var(--sp-ease), color var(--sp-dur-fast) var(--sp-ease);
+}
+
+.sp-empty-row:hover {
+  border-color: var(--sp-hover-border);
+  color: var(--sp-bg-text);
+}
+
+.sp-empty-text {
+  padding: 20px 4px;
+  color: var(--sp-bg-text-muted);
+  font-size: 12.5px;
+}
+
+.sp-all-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 70px 0;
+  color: var(--sp-bg-text-muted);
+}
+
+.sp-all-empty p {
+  margin: 0;
+  font-size: 13px;
+}
+
+/* rail */
+.sp-rail {
   position: fixed;
-  right: 40px;
-  top: 40px;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 20;
 }
 
-.icon-info-box {
+.sp-rail-dot {
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--sp-ui-radius-pill);
+  background: var(--sp-control-bg);
+  box-shadow: 0 0 0 1px var(--sp-bg-border);
+  cursor: pointer;
+  transition: background-color var(--sp-dur-fast) var(--sp-ease), transform var(--sp-dur-fast) var(--sp-ease);
+}
+
+.sp-rail-dot:hover {
+  transform: scale(1.3);
+}
+
+.sp-rail-dot.active {
+  background: var(--sp-accent);
+  transform: scale(1.3);
+}
+
+/* backtop */
+.sp-backtop {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  color: var(--sp-bg-text-muted);
+  cursor: pointer;
+}
+
+.sp-backtop:hover {
+  color: var(--sp-bg-text);
+}
+
+/* footer */
+.home-footer {
+  margin-top: 46px;
+  color: var(--sp-bg-text-muted);
+  font-size: 12px;
+}
+
+.home-footer :deep(a) {
+  color: inherit;
+}
+
+/* modal actions */
+.sp-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* iframe modal */
+.sp-iframe-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.sp-iframe-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+}
+
+.sp-iframe-body {
+  height: 100%;
+  border-radius: 13px;
+  overflow: hidden;
+  border: 1px solid var(--sp-border);
+}
+
+.sp-iframe {
   width: 100%;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 18px;
-
+  height: 100%;
+  border: 0;
 }
 
-.icon-small-box {
-  width: 100%;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(75px, 1fr));
-  gap: 18px;
+/* mobile */
+@media (max-width: 760px) {
+  .home-content {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
 
+  .sp-topbar {
+    grid-template-columns: auto auto;
+    grid-template-areas:
+      'switcher tools'
+      'search search';
+    row-gap: 10px;
+  }
+
+  .sp-mode-switcher {
+    grid-area: switcher;
+  }
+
+  .sp-tools {
+    grid-area: tools;
+    justify-self: end;
+  }
+
+  .sp-search-wrap {
+    grid-area: search;
+    max-width: none;
+  }
+
+  .sp-hero {
+    margin: 28px 0 24px;
+  }
+
+  .sp-hero-title {
+    font-size: 22px;
+  }
+
+  .sp-rail {
+    display: none;
+  }
 }
 
-@media (max-width: 500px) {
-  .icon-info-box{
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+@media (prefers-reduced-motion: reduce) {
+  .home-wallpaper,
+  .sp-mode-btn,
+  .sp-tool-btn,
+  .tile-compact-surface,
+  .bookmark-row,
+  .sp-group-chevron {
+    transition: none !important;
   }
 }
 </style>

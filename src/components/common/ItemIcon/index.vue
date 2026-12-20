@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { NAvatar, NImage } from 'naive-ui'
-import { computed, ref, withDefaults } from 'vue'
-import { SvgIconOnline } from '@/components/common'
+import { computed, ref, watch, withDefaults } from 'vue'
+import { SvgIcon, SvgIconOnline } from '@/components/common'
 
 interface Prop {
   itemIcon?: Panel.ItemIcon | null
@@ -18,6 +18,17 @@ const defaultStyle = ref({
 const iconExt = computed(() => {
   return props.itemIcon?.src?.split('.').pop()
 })
+const failedSrc = ref<string | null>(null)
+const imageFailed = computed(() => {
+  return props.itemIcon?.itemType === 2 && Boolean(props.itemIcon?.src) && failedSrc.value === props.itemIcon?.src
+})
+watch(() => props.itemIcon?.src, () => {
+  failedSrc.value = null
+})
+function handleImageError() {
+  if (props.itemIcon?.src)
+    failedSrc.value = props.itemIcon.src
+}
 </script>
 
 <template>
@@ -31,10 +42,15 @@ const iconExt = computed(() => {
         </template>
 
         <template v-else-if="itemIcon?.itemType === 2">
-          <div v-if="iconExt === 'svg'" :style="{ backgroundColor: (forceBackground ?? itemIcon?.backgroundColor) || defaultBackground, ...defaultStyle }" class="flex justify-center items-center">
-            <img :src="itemIcon?.src" class="w-[35px] h-[35px]">
+          <template v-if="imageFailed">
+            <NAvatar :size="props.size" :style="{ backgroundColor: (forceBackground ?? itemIcon?.backgroundColor) || defaultBackground }">
+              <SvgIcon style="font-size: 35px;" icon="majesticons-applications" />
+            </NAvatar>
+          </template>
+          <div v-else-if="iconExt === 'svg'" :style="{ backgroundColor: (forceBackground ?? itemIcon?.backgroundColor) || defaultBackground, ...defaultStyle }" class="flex justify-center items-center">
+            <img :src="itemIcon?.src" class="w-[35px] h-[35px]" referrerpolicy="no-referrer" @error="handleImageError">
           </div>
-          <NImage v-else :style="{ backgroundColor: (forceBackground ?? itemIcon?.backgroundColor) || defaultBackground, ...defaultStyle }" :src="itemIcon?.src" preview-disabled />
+          <NImage v-else :style="{ backgroundColor: (forceBackground ?? itemIcon?.backgroundColor) || defaultBackground, ...defaultStyle }" :src="itemIcon?.src" :img-props="{ referrerpolicy: 'no-referrer' }" preview-disabled @error="handleImageError" />
         </template>
 
         <template v-else-if="itemIcon?.itemType === 3">
@@ -42,7 +58,6 @@ const iconExt = computed(() => {
             <SvgIconOnline style="font-size: 35px;" :icon="itemIcon.text" />
           </NAvatar>
         </template>
-
       </template>
 
       <template v-else>

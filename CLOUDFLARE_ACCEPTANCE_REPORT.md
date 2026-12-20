@@ -33,7 +33,7 @@
 | 图片/文件上传、列表、删除 | PASS | R2 mock integration test；随机 key 与 owner 隔离 |
 | 自定义 CSS/JS | PASS | D1 持久化 + `/custom/index.css|js` 动态读取 |
 | OpenAPI 读取接口 | PASS | session/API key 认证测试 |
-| MCP JSON-RPC | PASS | initialize、tools/list、tools/call、错误请求测试 |
+| MCP JSON-RPC | PASS | initialize、notifications/initialized、ping、tools/list、全部 3 个工具、Bearer/API key 认证、参数校验、未知方法与错误请求测试 |
 | SSO | PASS | mocked GitHub authorization/token/user/callback flow |
 | 通知、开放设置、Bing wallpaper | PASS | Worker routes implemented with bounded external fetch |
 | 系统监控 | PLATFORM ADAPTED | Worker 不伪造主机 CPU/RAM/磁盘；返回 `hostMonitor:false` 能力声明 |

@@ -1,0 +1,514 @@
+/* ==========================================================================
+   Sun-Panel · AnGe-style design foundation
+   Visual language inspired by the public AnGe-Panel interface, implemented
+   from scratch for the Cloudflare edition. Tokens cover light/dark themes,
+   glass surfaces, focus states and motion.
+   ========================================================================== */
+
+:root {
+  color-scheme: light;
+
+  --sp-canvas: #E2E8F0;
+  --sp-surface: #FFFFFF;
+  --sp-subtle: #E3E7EF;
+  --sp-border: #D5DCE6;
+  --sp-border-strong: #BCC6D4;
+  --sp-hover-border: rgba(15, 118, 110, .56);
+  --sp-hover-ring: rgba(15, 118, 110, .2);
+  --sp-ink: #111827;
+  --sp-ink-secondary: #4B5563;
+  --sp-ink-muted: #6B7280;
+  --sp-accent: #0F766E;
+  --sp-on-accent: #FFFFFF;
+  --sp-accent-hover: #115E59;
+  --sp-accent-pressed: #134E4A;
+  --sp-accent-tint: rgba(15, 118, 110, .1);
+  --sp-accent-ring: rgba(15, 118, 110, .24);
+  --sp-emerald: #15803D;
+  --sp-amber: #B45309;
+  --sp-crimson: #B91C1C;
+
+  --sp-bg-text: #FFFFFF;
+  --sp-bg-text-muted: rgba(255, 255, 255, .82);
+  --sp-bg-sep: rgba(255, 255, 255, .38);
+  --sp-bg-card: rgba(15, 23, 42, .24);
+  --sp-bg-card-hover: rgba(15, 23, 42, .38);
+  --sp-bg-border: rgba(255, 255, 255, .16);
+
+  --sp-control-rgb: 255 255 255;
+  --sp-control-alpha: .4;
+  --sp-control-alpha-hover: .7;
+  --sp-control-bg: rgb(var(--sp-control-rgb) / var(--sp-control-alpha));
+  --sp-control-bg-hover: rgb(var(--sp-control-rgb) / var(--sp-control-alpha-hover));
+  --sp-control-blur: blur(12px);
+  --sp-floating-blur: blur(12px);
+  --sp-control-border: #D5DCE6;
+  --sp-control-ink: #111827;
+  --sp-control-ink-secondary: #4B5563;
+  --sp-control-subtle: rgba(15, 23, 42, .06);
+  --sp-control-rest-shadow: none;
+  --sp-control-hover-glow: inset 0 0 0 1px rgba(15, 118, 110, .56), 0 0 14px rgba(15, 118, 110, .24), 0 0 4px rgba(15, 118, 110, .16);
+  --sp-control-focus-glow: inset 0 0 0 1px rgba(15, 118, 110, .56), 0 0 16px rgba(15, 118, 110, .32), 0 0 5px rgba(15, 118, 110, .2);
+  --sp-hover-text-on-bg: #FEF3C7;
+  --sp-hover-text-on-surface: #FEF3C7;
+  --sp-hover-text-glow: 0 0 8px rgba(254, 243, 199, .22);
+
+  --sp-tooltip-bg: rgba(255, 255, 255, .7);
+  --sp-tooltip-ink: #111827;
+  --sp-tooltip-border: #D5DCE6;
+
+  --sp-icon-surface-bg: var(--sp-control-bg);
+  --sp-icon-surface-bg-hover: var(--sp-control-bg-hover);
+  --sp-icon-surface-blur: var(--sp-control-blur);
+  --sp-icon-surface-ink: #111827;
+  --sp-icon-surface-ink-secondary: #4B5563;
+  --sp-icon-slot-bg: rgba(15, 23, 42, .05);
+  --sp-icon-skeleton-bg: rgba(255, 255, 255, .4);
+  --sp-icon-skeleton-bg-end: rgba(255, 255, 255, .24);
+
+  --sp-search-surface-bg: var(--sp-control-bg);
+  --sp-search-surface-bg-hover: var(--sp-control-bg-hover);
+  --sp-search-surface-blur: var(--sp-control-blur);
+  --sp-search-surface-ink: #111827;
+  --sp-search-surface-ink-muted: #6B7280;
+  --sp-search-surface-border: #D5DCE6;
+  --sp-search-surface-subtle: rgba(15, 23, 42, .06);
+
+  --sp-tabs-surface-bg: var(--sp-control-bg);
+  --sp-tabs-surface-bg-hover: var(--sp-control-bg-hover);
+  --sp-tabs-surface-blur: var(--sp-control-blur);
+  --sp-tabs-surface-ink: #4B5563;
+  --sp-tabs-surface-ink-hover: #111827;
+  --sp-tabs-active-bg: rgba(255, 255, 255, .36);
+  --sp-tabs-active-ink: #111827;
+
+  --sp-modal-well: rgba(15, 23, 42, .06);
+  --sp-modal-well-border: rgba(15, 23, 42, .09);
+  --sp-modal-muted: rgba(15, 23, 42, .038);
+  --sp-modal-muted-border: rgba(15, 23, 42, .1);
+  --sp-modal-disabled-bg: rgba(15, 23, 42, .055);
+  --sp-modal-disabled-border: rgba(15, 23, 42, .11);
+  --sp-modal-disabled-ink: rgba(15, 23, 42, .4);
+  --sp-modal-card: rgba(255, 255, 255, .72);
+  --sp-modal-card-border: rgba(15, 23, 42, .11);
+  --sp-modal-card-hover: rgba(255, 255, 255, .94);
+  --sp-modal-card-hover-border: rgba(15, 118, 110, .48);
+  --sp-modal-card-active: rgba(15, 118, 110, .1);
+  --sp-modal-card-active-border: var(--sp-accent);
+  --sp-modal-nav-hover: rgba(255, 255, 255, .44);
+  --sp-modal-nav-active: rgba(255, 255, 255, .92);
+  --sp-modal-nav-active-border: rgba(15, 23, 42, .1);
+
+  --sp-shadow-sm: 0 2px 6px rgba(15, 23, 42, .06), 0 1px 2px rgba(15, 23, 42, .04);
+  --sp-shadow-md: 0 8px 20px rgba(15, 23, 42, .1), 0 2px 6px rgba(15, 23, 42, .05);
+  --sp-shadow-lg: 0 18px 40px rgba(15, 23, 42, .14);
+  --sp-shadow-modal: 0 28px 80px rgba(15, 23, 42, .24), 0 4px 18px rgba(15, 23, 42, .1);
+
+  --sp-ui-radius: 16px;
+  --sp-ui-radius-lg: 20px;
+  --sp-ui-radius-sm: 13px;
+  --sp-ui-radius-xs: 11px;
+  --sp-ui-radius-pill: 999px;
+
+  --sp-font-sans: "Geist", "Satoshi", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  --sp-font-mono: "Geist Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --sp-ease: cubic-bezier(.16, 1, .3, 1);
+  --sp-dur-fast: .16s;
+  --sp-dur-panel: .26s;
+
+  --sp-scrollbar-width: 10px;
+  --sp-scrollbar-thumb: rgba(71, 85, 105, .45);
+  --sp-scrollbar-thumb-hover: rgba(71, 85, 105, .72);
+  --sp-wallpaper-mask-bg: rgba(0, 0, 0, .4);
+}
+
+.dark {
+  color-scheme: dark;
+
+  --sp-canvas: #0A0D12;
+  --sp-surface: #1E2530;
+  --sp-subtle: #283140;
+  --sp-border: rgba(255, 255, 255, .14);
+  --sp-border-strong: rgba(255, 255, 255, .24);
+  --sp-hover-border: rgba(45, 212, 191, .55);
+  --sp-hover-ring: rgba(45, 212, 191, .22);
+  --sp-ink: #F3F6FA;
+  --sp-ink-secondary: #A8B3C4;
+  --sp-ink-muted: #7B8798;
+  --sp-accent: #2DD4BF;
+  --sp-on-accent: #042F2E;
+  --sp-accent-hover: #5EEAD4;
+  --sp-accent-pressed: #14B8A6;
+  --sp-accent-tint: rgba(45, 212, 191, .15);
+  --sp-accent-ring: rgba(45, 212, 191, .3);
+  --sp-emerald: #4ADE80;
+  --sp-amber: #FBBF24;
+  --sp-crimson: #F87171;
+
+  --sp-bg-card: rgba(30, 37, 48, .35);
+  --sp-bg-card-hover: rgba(30, 37, 48, .65);
+  --sp-bg-border: rgba(255, 255, 255, .18);
+
+  --sp-control-rgb: 30 37 48;
+  --sp-control-alpha: .35;
+  --sp-control-alpha-hover: .65;
+  --sp-control-bg: rgb(var(--sp-control-rgb) / var(--sp-control-alpha));
+  --sp-control-bg-hover: rgb(var(--sp-control-rgb) / var(--sp-control-alpha-hover));
+  --sp-control-border: rgba(255, 255, 255, .18);
+  --sp-control-ink: #F3F6FA;
+  --sp-control-ink-secondary: rgba(243, 246, 250, .76);
+  --sp-control-subtle: rgba(255, 255, 255, .1);
+  --sp-control-hover-glow: inset 0 0 0 1px rgba(254, 243, 199, .45), 0 0 12px rgba(254, 243, 199, .18), 0 0 4px rgba(254, 243, 199, .12);
+  --sp-control-focus-glow: inset 0 0 0 1px rgba(254, 243, 199, .45), 0 0 14px rgba(254, 243, 199, .24), 0 0 5px rgba(254, 243, 199, .16);
+  --sp-hover-text-on-bg: #FEF3C7;
+  --sp-hover-text-on-surface: #FEF3C7;
+  --sp-hover-text-glow: 0 0 8px rgba(254, 243, 199, .22);
+
+  --sp-tooltip-bg: rgba(30, 37, 48, .65);
+  --sp-tooltip-ink: #F3F6FA;
+  --sp-tooltip-border: rgba(255, 255, 255, .18);
+
+  --sp-icon-surface-bg: var(--sp-control-bg);
+  --sp-icon-surface-bg-hover: var(--sp-control-bg-hover);
+  --sp-icon-surface-blur: var(--sp-control-blur);
+  --sp-icon-surface-ink: #F3F6FA;
+  --sp-icon-surface-ink-secondary: rgba(243, 246, 250, .76);
+  --sp-icon-slot-bg: rgba(255, 255, 255, .08);
+  --sp-icon-skeleton-bg: rgba(30, 37, 48, .35);
+  --sp-icon-skeleton-bg-end: rgba(30, 37, 48, .21);
+
+  --sp-search-surface-bg: var(--sp-control-bg);
+  --sp-search-surface-bg-hover: var(--sp-control-bg-hover);
+  --sp-search-surface-blur: var(--sp-control-blur);
+  --sp-search-surface-ink: #F3F6FA;
+  --sp-search-surface-ink-muted: rgba(243, 246, 250, .62);
+  --sp-search-surface-border: rgba(255, 255, 255, .18);
+  --sp-search-surface-subtle: rgba(255, 255, 255, .1);
+
+  --sp-tabs-surface-bg: var(--sp-control-bg);
+  --sp-tabs-surface-bg-hover: var(--sp-control-bg-hover);
+  --sp-tabs-surface-blur: var(--sp-control-blur);
+  --sp-tabs-surface-ink: rgba(243, 246, 250, .76);
+  --sp-tabs-surface-ink-hover: #FEF3C7;
+  --sp-tabs-active-bg: rgba(255, 255, 255, .08);
+  --sp-tabs-active-ink: #FFFFFF;
+
+  --sp-modal-well: rgba(0, 0, 0, .24);
+  --sp-modal-well-border: rgba(255, 255, 255, .09);
+  --sp-modal-muted: rgba(255, 255, 255, .03);
+  --sp-modal-muted-border: rgba(255, 255, 255, .08);
+  --sp-modal-disabled-bg: rgba(255, 255, 255, .045);
+  --sp-modal-disabled-border: rgba(255, 255, 255, .09);
+  --sp-modal-disabled-ink: rgba(243, 246, 250, .34);
+  --sp-modal-card: rgba(255, 255, 255, .08);
+  --sp-modal-card-border: rgba(255, 255, 255, .13);
+  --sp-modal-card-hover: rgba(255, 255, 255, .145);
+  --sp-modal-card-hover-border: rgba(45, 212, 191, .48);
+  --sp-modal-card-active: rgba(45, 212, 191, .16);
+  --sp-modal-card-active-border: #2DD4BF;
+  --sp-modal-nav-hover: rgba(255, 255, 255, .07);
+  --sp-modal-nav-active: rgba(45, 212, 191, .15);
+  --sp-modal-nav-active-border: rgba(45, 212, 191, .3);
+
+  --sp-shadow-sm: 0 3px 10px rgba(0, 0, 0, .38), inset 0 1px 0 rgba(255, 255, 255, .07);
+  --sp-shadow-md: 0 10px 26px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .1);
+  --sp-shadow-lg: 0 20px 48px rgba(0, 0, 0, .62);
+  --sp-shadow-modal: 0 32px 90px rgba(0, 0, 0, .7), inset 0 1px 0 rgba(255, 255, 255, .08);
+
+  --sp-scrollbar-thumb: rgba(148, 163, 184, .45);
+  --sp-scrollbar-thumb-hover: rgba(148, 163, 184, .72);
+  --sp-wallpaper-mask-bg: rgba(0, 0, 0, .6);
+}
+
+html, body {
+  margin: 0;
+  background: var(--sp-canvas);
+  color: var(--sp-ink);
+  font-family: var(--sp-font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  overscroll-behavior-y: none;
+}
+
+::selection {
+  background: var(--sp-accent-tint);
+  color: var(--sp-ink);
+}
+
+:where(button, a, input, textarea, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--sp-accent);
+  outline-offset: 2px;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--sp-scrollbar-thumb) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: var(--sp-scrollbar-width);
+  height: var(--sp-scrollbar-width);
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--sp-scrollbar-thumb);
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--sp-scrollbar-thumb-hover);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+/* ---------- shared primitives ---------- */
+
+.sp-glass {
+  background: var(--sp-control-bg);
+  color: var(--sp-control-ink);
+  -webkit-backdrop-filter: var(--sp-control-blur);
+  backdrop-filter: var(--sp-control-blur);
+  box-shadow: var(--sp-control-rest-shadow);
+  transition: background-color var(--sp-dur-fast) var(--sp-ease), box-shadow var(--sp-dur-fast) var(--sp-ease), color var(--sp-dur-fast) var(--sp-ease);
+}
+
+.sp-glass:hover {
+  background: var(--sp-control-bg-hover);
+  box-shadow: var(--sp-control-hover-glow);
+}
+
+.sp-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--sp-ui-radius-xs);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  transition: background-color var(--sp-dur-fast) var(--sp-ease), color var(--sp-dur-fast) var(--sp-ease), transform var(--sp-dur-fast) var(--sp-ease), box-shadow var(--sp-dur-fast) var(--sp-ease);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.sp-icon-btn:hover {
+  background: var(--sp-control-subtle);
+  color: var(--sp-hover-text-on-surface);
+  text-shadow: var(--sp-hover-text-glow);
+}
+
+.sp-icon-btn:active {
+  transform: scale(.94);
+}
+
+.sp-icon-btn.is-danger:hover {
+  color: var(--sp-crimson);
+}
+
+.sp-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border-radius: var(--sp-ui-radius-pill);
+  padding: 3px 8px;
+  background: var(--sp-control-bg);
+  color: var(--sp-ink-secondary);
+  font-family: var(--sp-font-mono);
+  font-size: 11px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.sp-muted {
+  color: var(--sp-ink-muted);
+}
+
+.sp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--sp-ui-radius-xs);
+  background: var(--sp-control-bg);
+  color: var(--sp-control-ink);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color var(--sp-dur-fast) var(--sp-ease), color var(--sp-dur-fast) var(--sp-ease), box-shadow var(--sp-dur-fast) var(--sp-ease), transform var(--sp-dur-fast) var(--sp-ease);
+}
+
+.sp-btn:hover {
+  background: var(--sp-control-bg-hover);
+  box-shadow: var(--sp-control-hover-glow);
+}
+
+.sp-btn:active {
+  transform: translateY(1px);
+}
+
+.sp-btn.is-primary {
+  background: var(--sp-accent);
+  color: var(--sp-on-accent);
+  font-weight: 600;
+}
+
+.sp-btn.is-primary:hover {
+  background: var(--sp-accent-hover);
+  box-shadow: 0 0 0 3px var(--sp-accent-ring);
+}
+
+.sp-btn.is-ghost {
+  background: transparent;
+}
+
+.sp-btn.is-ghost:hover {
+  background: var(--sp-control-subtle);
+  box-shadow: none;
+}
+
+.sp-btn.is-danger {
+  color: var(--sp-crimson);
+}
+
+.sp-input {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 12px;
+  border: 1px solid var(--sp-control-border);
+  border-radius: var(--sp-ui-radius-xs);
+  background: var(--sp-surface);
+  color: var(--sp-ink);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  outline: none;
+  transition: border-color var(--sp-dur-fast) var(--sp-ease), box-shadow var(--sp-dur-fast) var(--sp-ease);
+}
+
+.sp-input::placeholder {
+  color: var(--sp-ink-muted);
+}
+
+.sp-input:hover {
+  border-color: var(--sp-border-strong);
+}
+
+.sp-input:focus {
+  border-color: var(--sp-accent);
+  box-shadow: 0 0 0 3px var(--sp-accent-ring);
+}
+
+.sp-section-card {
+  border: 1px solid var(--sp-border);
+  border-radius: var(--sp-ui-radius);
+  background: var(--sp-surface);
+  padding: 18px 20px;
+}
+
+.sp-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  color: var(--sp-ink);
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -.01em;
+}
+
+.sp-section-desc {
+  margin: -6px 0 14px;
+  color: var(--sp-ink-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.sp-tooltip {
+  padding: 6px 10px;
+  border: 1px solid var(--sp-tooltip-border);
+  border-radius: var(--sp-ui-radius-xs);
+  background: var(--sp-tooltip-bg);
+  color: var(--sp-tooltip-ink);
+  font-size: 12px;
+  line-height: 1.35;
+  box-shadow: var(--sp-shadow-md);
+  -webkit-backdrop-filter: var(--sp-floating-blur);
+  backdrop-filter: var(--sp-floating-blur);
+}
+
+/* ---------- Naive UI alignment ---------- */
+
+.n-modal {
+  border-radius: var(--sp-ui-radius-lg) !important;
+}
+
+.sp-modal-card.n-card {
+  background: var(--sp-surface) !important;
+  border: 1px solid var(--sp-border) !important;
+  box-shadow: var(--sp-shadow-modal) !important;
+  border-radius: var(--sp-ui-radius-lg) !important;
+}
+
+.sp-modal-card .n-card-header {
+  padding: 16px 18px 10px !important;
+}
+
+.sp-modal-card .n-card-header__main {
+  font-family: var(--sp-font-sans);
+}
+
+.sp-modal-card .n-card__content {
+  padding: 0 !important;
+}
+
+.n-base-selection,
+.n-input,
+.n-input .n-input__border,
+.n-input .n-input__state-border {
+  --n-border-radius: var(--sp-ui-radius-xs) !important;
+}
+
+.n-popover-shared.n-dropdown-menu,
+.n-popover-shared.n-popover {
+  border-radius: var(--sp-ui-radius-sm) !important;
+  border: 1px solid var(--sp-border) !important;
+  box-shadow: var(--sp-shadow-md) !important;
+}
+
+.n-popover-shared.n-dropdown-menu .n-dropdown-option-body {
+  border-radius: var(--sp-ui-radius-xs);
+}
+
+.n-message {
+  border-radius: var(--sp-ui-radius-sm) !important;
+}
+
+.sp-divider {
+  height: 1px;
+  width: 100%;
+  background: var(--sp-border);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

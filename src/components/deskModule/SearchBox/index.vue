@@ -1,11 +1,8 @@
 <script setup lang="ts">
-import { defineEmits, onMounted, ref } from 'vue'
-import { NAvatar, NCheckbox } from 'naive-ui'
-import { SvgIcon } from '@/components/common'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { NAvatar, NCheckbox, NDropdown } from 'naive-ui'
+import { LineIcon } from '@/components/common'
 import { useModuleConfig } from '@/store/modules'
-import { useAuthStore } from '@/store'
-import { VisitMode } from '@/enums/auth'
-
 import SvgSrcBaidu from '@/assets/search_engine_svg/baidu.svg'
 import SvgSrcBing from '@/assets/search_engine_svg/bing.svg'
 import SvgSrcGoogle from '@/assets/search_engine_svg/google.svg'
@@ -14,8 +11,8 @@ withDefaults(defineProps<{
   background?: string
   textColor?: string
 }>(), {
-  background: '#2a2a2a6b',
-  textColor: 'white',
+  background: '',
+  textColor: '',
 })
 
 const emits = defineEmits(['itemSearch'])
@@ -28,10 +25,11 @@ interface State {
 
 const moduleConfigName = 'deskModuleSearchBox'
 const moduleConfig = useModuleConfig()
-const authStore = useAuthStore()
 const searchTerm = ref('')
 const isFocused = ref(false)
 const searchSelectListShow = ref(false)
+const inputRef = ref<HTMLInputElement | null>(null)
+const imeComposing = ref(false)
 const defaultSearchEngineList = ref<DeskModule.SearchBox.SearchEngine[]>([
   {
     iconSrc: SvgSrcGoogle,
@@ -58,6 +56,16 @@ const defaultState: State = {
 
 const state = ref<State>({ ...defaultState })
 
+const engineOptions = ref<Array<{ label: string, key: string, icon: string }>>([])
+
+function rebuildEngineOptions() {
+  engineOptions.value = state.value.searchEngineList.map((engine, index) => ({
+    label: engine.title,
+    key: String(index),
+    icon: engine.iconSrc || SvgSrcGoogle,
+  }))
+}
+
 const onFocus = (): void => {
   isFocused.value = true
 }
@@ -66,11 +74,12 @@ const onBlur = (): void => {
   isFocused.value = false
 }
 
-function handleEngineClick() {
-  // 访客模式不允许修改
-  if (authStore.visitMode === VisitMode.VISIT_MODE_PUBLIC)
+function handleEngineSelect(key: string | number) {
+
+  const engine = state.value.searchEngineList[Number(key)]
+  if (!engine)
     return
-  searchSelectListShow.value = !searchSelectListShow.value
+  handleEngineUpdate(engine)
 }
 
 function handleEngineUpdate(engine: DeskModule.SearchBox.SearchEngine) {
@@ -79,11 +88,17 @@ function handleEngineUpdate(engine: DeskModule.SearchBox.SearchEngine) {
   searchSelectListShow.value = false
 }
 
+function replaceOrAppendKeywordToUrl(url: string, keyword: string) {
+  if (url.includes('%s'))
+    return url.replace('%s', encodeURIComponent(keyword))
+  return url + (keyword ? encodeURIComponent(keyword) : '')
+}
+
 function handleSearchClick() {
+  if (!searchTerm.value.trim())
+    return
   const url = state.value.currentSearchEngine.url
-  const keyword = searchTerm
-  // 如果网址中存在 %s，则直接替换为关键字
-  const fullUrl = replaceOrAppendKeywordToUrl(url, keyword.value)
+  const fullUrl = replaceOrAppendKeywordToUrl(url, searchTerm.value.trim())
   handleClearSearchTerm()
   if (state.value.newWindowOpen)
     window.open(fullUrl)
@@ -91,17 +106,35 @@ function handleSearchClick() {
     window.location.href = fullUrl
 }
 
-function replaceOrAppendKeywordToUrl(url: string, keyword: string) {
-  // 如果网址中存在 %s，则直接替换为关键字
-  if (url.includes('%s'))
-    return url.replace('%s', encodeURIComponent(keyword))
-
-  // 如果网址中不存在 %s，则将关键字追加到末尾
-  return url + (keyword ? `${encodeURIComponent(keyword)}` : '')
-}
-
 const handleItemSearch = () => {
   emits('itemSearch', searchTerm.value)
+}
+
+function handleInput() {
+  if (!imeComposing.value)
+    handleItemSearch()
+}
+
+function handleCompositionStart() {
+  imeComposing.value = true
+}
+
+function handleCompositionEnd() {
+  imeComposing.value = false
+  handleItemSearch()
+}
+
+function handleKeydown(event: KeyboardEvent) {
+  if (event.isComposing || imeComposing.value)
+    return
+  if (event.key === 'Enter') {
+    handleSearchClick()
+    return
+  }
+  if (event.key === 'Escape') {
+    handleClearSearchTerm()
+    event.target instanceof HTMLInputElement && event.target.blur()
+  }
 }
 
 function handleClearSearchTerm() {
@@ -109,103 +142,233 @@ function handleClearSearchTerm() {
   emits('itemSearch', searchTerm.value)
 }
 
+function handleGlobalKeydown(event: KeyboardEvent) {
+  const target = event.target as HTMLElement | null
+  const isTypingTarget = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+  if (event.key === '/' && !isTypingTarget && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    event.preventDefault()
+    inputRef.value?.focus()
+  }
+}
+
 onMounted(() => {
-  moduleConfig.getValueByNameFromCloud<State>('deskModuleSearchBox').then(({ code, data }) => {
+  document.addEventListener('keydown', handleGlobalKeydown)
+  moduleConfig.getValueByNameFromCloud<State>(moduleConfigName).then(({ code, data }) => {
     if (code === 0 && data) {
-      // Merge saved custom engines with defaults to ensure we always have the fallbacks
       const savedEngines = data.searchEngineList || []
       const customEngines = savedEngines.filter(e => e.isCustom)
-
       data.searchEngineList = [...defaultSearchEngineList.value, ...customEngines]
-
-      // Keep selected engine valid
       if (!data.currentSearchEngine || !data.searchEngineList.find(e => e.title === data.currentSearchEngine.title))
         data.currentSearchEngine = data.searchEngineList[0]
-
       state.value = data
     }
     else {
       state.value = { ...defaultState, searchEngineList: [...defaultSearchEngineList.value] }
     }
+    rebuildEngineOptions()
   })
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('keydown', handleGlobalKeydown)
 })
 </script>
 
 <template>
-  <div class="search-box w-full" @keydown.enter="handleSearchClick" @keydown.esc="handleClearSearchTerm">
-    <div class="search-container flex rounded-2xl items-center justify-center text-white w-full" :style="{ background, color: textColor }" :class="{ focused: isFocused }">
-      <div class="search-box-btn-engine w-[40px] flex justify-center cursor-pointer" @click="handleEngineClick">
-        <NAvatar :src="state.currentSearchEngine.iconSrc" style="background-color: transparent;" :size="20" />
-      </div>
+  <div class="search-box w-full">
+    <div class="search-shell">
+      <NDropdown
+        trigger="click"
+        placement="bottom-start"
+        :options="engineOptions"
+        :show-arrow="true"
+        @select="handleEngineSelect"
+      >
+        <button type="button" class="search-engine" :title="state.currentSearchEngine.title" :aria-label="$t('ange.home.searchEngine')">
+          <NAvatar :src="state.currentSearchEngine.iconSrc" style="background-color: transparent;" :size="20" round />
+          <LineIcon name="chevron-down" :size="12" class="search-engine-chevron" />
+        </button>
+      </NDropdown>
 
-      <input v-model="searchTerm" :placeholder="$t('deskModule.searchBox.inputPlaceholder')" @focus="onFocus" @blur="onBlur" @input="handleItemSearch">
+      <input
+        ref="inputRef"
+        v-model="searchTerm"
+        class="search-input"
+        type="text"
+        :placeholder="$t('deskModule.searchBox.inputPlaceholder')"
+        :aria-label="$t('deskModule.searchBox.inputPlaceholder')"
+        @focus="onFocus"
+        @blur="onBlur"
+        @input="handleInput"
+        @compositionstart="handleCompositionStart"
+        @compositionend="handleCompositionEnd"
+        @keydown="handleKeydown"
+      >
 
-      <div v-if="searchTerm !== ''" class="search-box-btn-clear w-[25px] mr-[10px] flex justify-center cursor-pointer" @click="handleClearSearchTerm">
-        <SvgIcon style="width: 20px;height: 20px;" icon="line-md:close-small" />
-      </div>
-      <div class="search-box-btn-search w-[25px] flex justify-center cursor-pointer" @click="handleSearchClick">
-        <SvgIcon style="width: 20px;height: 20px;" icon="iconamoon:search-fill" />
-      </div>
+      <button v-if="searchTerm !== ''" type="button" class="search-action" :title="$t('common.reset')" :aria-label="$t('common.reset')" @click="handleClearSearchTerm">
+        <LineIcon name="x" :size="15" />
+      </button>
+      <button type="button" class="search-action" :title="$t('common.search')" :aria-label="$t('common.search')" @click="handleSearchClick">
+        <LineIcon name="search" :size="16" />
+      </button>
     </div>
 
-    <!-- 搜索引擎选择 -->
-    <div v-if="searchSelectListShow" class="w-full mt-[10px] rounded-xl p-[10px]" :style="{ background }">
-      <div class="flex items-center">
-        <div class="flex items-center">
-          <div
-            v-for="item, index in state.searchEngineList"
-            :key="index"
-            :title="item.title"
-            class="w-[40px] h-[40px] mr-[10px] cursor-pointer bg-[#ffffff] flex items-center justify-center rounded-xl"
-            @click="handleEngineUpdate(item)"
-          >
-            <NAvatar :src="item.iconSrc || SvgSrcGoogle" style="background-color: transparent;" :size="20" />
-          </div>
-        </div>
+    <div v-if="searchSelectListShow" class="search-engine-panel">
+      <div class="search-engine-panel-grid">
+        <button
+          v-for="item, index in state.searchEngineList"
+          :key="index"
+          type="button"
+          class="search-engine-item"
+          :class="{ active: item.title === state.currentSearchEngine.title }"
+          :title="item.title"
+          @click="handleEngineUpdate(item)"
+        >
+          <NAvatar :src="item.iconSrc || SvgSrcGoogle" style="background-color: transparent;" :size="20" round />
+          <span>{{ item.title }}</span>
+        </button>
       </div>
-
-      <div class="mt-[10px]">
-        <NCheckbox v-model:checked="state.newWindowOpen" @update-checked="moduleConfig.saveToCloud(moduleConfigName, state)">
-          <span :style="{ color: textColor }">
-            {{ $t('deskModule.searchBox.openWithNewOpen') }}
-          </span>
-        </NCheckbox>
-      </div>
+      <NCheckbox v-model:checked="state.newWindowOpen" @update:checked="moduleConfig.saveToCloud(moduleConfigName, state)">
+        <span class="search-engine-panel-note">{{ $t('deskModule.searchBox.openWithNewOpen') }}</span>
+      </NCheckbox>
     </div>
   </div>
 </template>
 
 <style scoped>
-.search-container {
-  border: 1px solid #ccc;
-  transition: box-shadow 0.5s,backdrop-filter 0.5s;
-  padding: 2px 10px;
-  backdrop-filter:blur(2px)
+.search-box {
+  position: relative;
 }
 
-.focused, .search-container:hover {
-  box-shadow: 0px 0px 30px -5px rgba(41, 41, 41, 0.45);
-  -webkit-box-shadow: 0px 0px 30px -5px rgba(0, 0, 0, 0.45);
-  -moz-box-shadow: 0px 0px 30px -5px rgba(0, 0, 0, 0.45);
-  backdrop-filter:blur(5px)
-}
-
-.before {
-  left: 10px;
-}
-
-.after {
-  right: 10px;
-}
-
-input {
-  background-color: transparent;
-  box-sizing: border-box;
+.search-shell {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   width: 100%;
-  height: 40px;
-  padding: 10px 5px;
-  border: none;
+  height: 42px;
+  padding: 0 6px 0 4px;
+  border: 1px solid var(--sp-bg-border);
+  border-radius: var(--sp-ui-radius-pill);
+  background: var(--sp-search-surface-bg);
+  -webkit-backdrop-filter: var(--sp-search-surface-blur);
+  backdrop-filter: var(--sp-search-surface-blur);
+  box-shadow: var(--sp-shadow-sm);
+  transition: border-color var(--sp-dur-fast) var(--sp-ease), box-shadow var(--sp-dur-fast) var(--sp-ease), background-color var(--sp-dur-fast) var(--sp-ease);
+}
+
+.search-shell:hover,
+.search-shell:focus-within {
+  background: var(--sp-search-surface-bg-hover);
+  border-color: var(--sp-hover-border);
+  box-shadow: var(--sp-control-hover-glow);
+}
+
+.search-engine {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 32px;
+  padding: 0 6px 0 5px;
+  border: 0;
+  border-radius: var(--sp-ui-radius-pill);
+  background: transparent;
+  cursor: pointer;
+  transition: background-color var(--sp-dur-fast) var(--sp-ease);
+}
+
+.search-engine:hover {
+  background: var(--sp-control-subtle);
+}
+
+.search-engine-chevron {
+  color: var(--sp-search-surface-ink-muted);
+}
+
+.search-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 8px;
+  border: 0;
   outline: none;
-  font-size: 17px;
+  background: transparent;
+  color: var(--sp-search-surface-ink);
+  font-family: inherit;
+  font-size: 13.5px;
+}
+
+.search-input::placeholder {
+  color: var(--sp-search-surface-ink-muted);
+}
+
+.search-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--sp-ui-radius-pill);
+  background: transparent;
+  color: var(--sp-search-surface-ink-muted);
+  cursor: pointer;
+  transition: background-color var(--sp-dur-fast) var(--sp-ease), color var(--sp-dur-fast) var(--sp-ease);
+}
+
+.search-action:hover {
+  background: var(--sp-control-subtle);
+  color: var(--sp-search-surface-ink);
+}
+
+.search-engine-panel {
+  margin-top: 8px;
+  padding: 10px;
+  border: 1px solid var(--sp-bg-border);
+  border-radius: var(--sp-ui-radius);
+  background: var(--sp-control-bg);
+  -webkit-backdrop-filter: var(--sp-control-blur);
+  backdrop-filter: var(--sp-control-blur);
+  box-shadow: var(--sp-shadow-md);
+}
+
+.search-engine-panel-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.search-engine-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--sp-ui-radius-sm);
+  background: var(--sp-control-bg-hover);
+  color: var(--sp-bg-text);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color var(--sp-dur-fast) var(--sp-ease), background-color var(--sp-dur-fast) var(--sp-ease);
+}
+
+.search-engine-item:hover {
+  border-color: var(--sp-hover-border);
+}
+
+.search-engine-item.active {
+  border-color: var(--sp-accent);
+  background: var(--sp-accent-tint);
+}
+
+.search-engine-panel-note {
+  color: var(--sp-bg-text-muted);
+  font-size: 11.5px;
+}
+
+.search-engine-panel :deep(.n-checkbox__label) {
+  color: var(--sp-bg-text-muted);
 }
 </style>

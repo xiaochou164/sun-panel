@@ -4,6 +4,13 @@ declare namespace Panel {
 
     }
 
+    type GroupType = 'website' | 'webpage'
+
+    interface ExtraLink {
+        title: string
+        url: string
+    }
+
     interface ItemInfo extends Common.InfoBase {
         icon: ItemIcon |null
         title: string
@@ -11,6 +18,9 @@ declare namespace Panel {
         sort?: number
         lanUrl?: string
         description?: string
+        note?: string
+        extraLinks?: ExtraLink[]
+        pinned?: boolean
         openMethod: number
         itemIconGroupId ?:number
     }
@@ -18,6 +28,8 @@ declare namespace Panel {
     interface ItemIconGroup extends Common.InfoBase {
         icon?: string
         title?: string
+        description?: string
+        groupType?: GroupType
         sort?:number
     }
 
@@ -62,6 +74,20 @@ declare namespace Panel {
         netModeChangeButtonShow?:boolean
         bingAutoRotate?:boolean
         bingAutoRotateInterval?:number
+        /** 2 = px-based margins; older values are migrated on load */
+        layoutVersion?:number
+        /** 0-1, applied to both themes when theme-specific fields are absent */
+        backgroundMaskLight?:number
+        backgroundMaskDark?:number
+        cleanCanvas?:boolean
+        brandShow?:boolean
+        dateShow?:boolean
+        /** global radius, 0-30 */
+        uiRadius?:number
+        /** control surface opacity, 0-100 */
+        controlOpacity?:number
+        networkLabelPrimary?:string
+        networkLabelSecondary?:string
     }
 
     interface userConfig{

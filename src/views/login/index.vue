@@ -1,33 +1,40 @@
 <script setup lang="ts">
-import { NButton, NCard, NForm, NFormItem, NGradientText, NInput, NSelect, useMessage } from 'naive-ui'
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { login } from '@/api'
-import { useAppStore, useAuthStore } from '@/store'
-import { SvgIcon } from '@/components/common'
+import { useAuthStore } from '@/store'
+import { AuthShell, LineIcon } from '@/components/common'
 import { router } from '@/router'
 import { t } from '@/locales'
-import { languageOptions } from '@/utils/defaultData'
-import type { Language } from '@/store/modules/app/helper'
 import { getProviders } from '@/api/system/sso'
 import type { SsoProvider } from '@/api/system/sso'
 import { post } from '@/utils/request'
 import { getSetupStatus } from '@/api/setup'
 
-// const userStore = useUserStore()
 const authStore = useAuthStore()
-const appStore = useAppStore()
-const ms = useMessage()
 const loading = ref(false)
-const languageValue = ref<Language>(appStore.language)
-
+const error = ref('')
+const showPassword = ref(false)
 const ssoProviders = ref<SsoProvider[]>([])
 
+const subtitle = computed(() => t('ange.auth.tagline'))
+
+const form = ref<Login.LoginReqest>({
+  username: '',
+  password: '',
+})
+
 onMounted(async () => {
-  const setupStatus = await getSetupStatus()
-  if (setupStatus.code === 0 && setupStatus.data.needsSetup) {
-    await router.replace({ path: '/setup' })
-    return
+  try {
+    const setupStatus = await getSetupStatus()
+    if (setupStatus.code === 0 && setupStatus.data.needsSetup) {
+      await router.replace({ path: '/setup' })
+      return
+    }
   }
+  catch {
+    // Keep the login form available if the status endpoint is temporarily unreachable.
+  }
+
   // Check for SSO callback token in URL hash
   const hash = window.location.hash
   if (hash.includes('?')) {
@@ -37,11 +44,10 @@ onMounted(async () => {
 
     if (ssoError) {
       if (ssoError === 'Bind success') {
-        ms.success('绑定成功')
         router.push({ path: '/' })
       }
       else {
-        ms.error(decodeURIComponent(ssoError))
+        error.value = decodeURIComponent(ssoError)
       }
     }
 
@@ -49,20 +55,18 @@ onMounted(async () => {
       loading.value = true
       authStore.setToken(ssoToken)
 
-      // Fetch user info through standard auth flow or simulate login success
       try {
         const userInfoRes = await post<any>({ url: '/user/getInfo' })
         if (userInfoRes.code === 0) {
           authStore.setUserInfo(userInfoRes.data)
-          ms.success(`Hi ${userInfoRes.data.name || ''},${t('login.welcomeMessage')}`)
           router.push({ path: '/' })
         }
         else {
-          ms.error('Failed to retrieve user info')
+          error.value = t('ange.auth.ssoFailed')
           authStore.removeToken()
         }
       }
-      catch (e) {
+      catch {
         authStore.removeToken()
       }
       finally {
@@ -71,177 +75,127 @@ onMounted(async () => {
     }
   }
 
-  // Load SSO providers
   try {
     const res = await getProviders()
     if (res.code === 0 && res.data)
       ssoProviders.value = res.data
   }
-  catch (e) {
-    console.error(e)
+  catch {
+    // SSO is optional.
   }
 })
 
-const goSsoLogin = (provider: string) => {
+function goSsoLogin(provider: string) {
   window.location.href = `/api/system/sso/login/${provider}`
 }
 
-const form = ref<Login.LoginReqest>({
-  username: '',
-  password: '',
-})
-
-const loginPost = async () => {
+async function loginPost() {
+  error.value = ''
+  if (!form.value.username.trim() || !form.value.password) {
+    error.value = t('ange.auth.required')
+    return
+  }
   loading.value = true
   try {
     const res = await login<Login.LoginResponse>(form.value)
     if (res.code === 0) {
       authStore.setToken(res.data.token)
       authStore.setUserInfo(res.data)
-
-      setTimeout(() => {
-        ms.success(`Hi ${res.data.name},${t('login.welcomeMessage')}`)
-        loading.value = false
-        router.push({ path: '/' })
-      }, 500)
+      await router.push({ path: '/' })
     }
-    else {
-      loading.value = false
+    else if (res.code !== 1001) {
+      const key = `apiErrorCode.${res.code}`
+      const translated = t(key)
+      error.value = translated === key ? t('ange.auth.failed') : translated
     }
   }
-  catch (error) {
+  catch {
+    error.value = t('common.networkError')
+  }
+  finally {
     loading.value = false
-    console.log(error)
   }
 }
 
 function handleSubmit() {
+  if (loading.value)
+    return
   loginPost()
-}
-
-function handleChangeLanuage(value: Language) {
-// ... continuing code
-  languageValue.value = value
-  appStore.setLanguage(value)
 }
 </script>
 
 <template>
-  <div class="login-container">
-    <NCard class="login-card" style="border-radius: 20px;">
-      <div class="mb-5 flex items-center justify-end">
-        <div class="mr-2">
-          <SvgIcon icon="ion-language" style="width: 20;height: 20;" />
-        </div>
-        <div class="min-w-[100px]">
-          <NSelect v-model:value="languageValue" size="small" :options="languageOptions" @update-value="handleChangeLanuage" />
+  <AuthShell :subtitle="subtitle">
+    <form class="auth-form" novalidate @submit.prevent="handleSubmit">
+      <div class="auth-field">
+        <label class="auth-label" for="login-username">{{ $t('ange.auth.username') }}</label>
+        <div class="auth-input-wrap">
+          <LineIcon name="user-round" :size="16" />
+          <input
+            id="login-username"
+            v-model.trim="form.username"
+            type="text"
+            name="username"
+            autocomplete="username"
+            autocapitalize="off"
+            spellcheck="false"
+            :placeholder="$t('login.usernamePlaceholder')"
+            :aria-invalid="Boolean(error)"
+          >
         </div>
       </div>
 
-      <div class="login-title  ">
-        <NGradientText :size="30" type="success" class="!font-bold">
-          {{ $t('common.appName') }}
-        </NGradientText>
+      <div class="auth-field">
+        <label class="auth-label" for="login-password">{{ $t('ange.auth.password') }}</label>
+        <div class="auth-input-wrap">
+          <LineIcon name="lock" :size="16" />
+          <input
+            id="login-password"
+            v-model="form.password"
+            :type="showPassword ? 'text' : 'password'"
+            name="password"
+            autocomplete="current-password"
+            :placeholder="$t('login.passwordPlaceholder')"
+            :aria-invalid="Boolean(error)"
+          >
+          <button
+            type="button"
+            class="auth-eye"
+            :aria-label="showPassword ? $t('ange.auth.hidePassword') : $t('ange.auth.showPassword')"
+            :title="showPassword ? $t('ange.auth.hidePassword') : $t('ange.auth.showPassword')"
+            @click="showPassword = !showPassword"
+          >
+            <LineIcon :name="showPassword ? 'eye-off' : 'eye'" :size="16" />
+          </button>
+        </div>
       </div>
-      <NForm :model="form" label-width="100px" @keydown.enter="handleSubmit">
-        <NFormItem>
-          <NInput v-model:value="form.username" :placeholder="$t('login.usernamePlaceholder')">
-            <template #prefix>
-              <SvgIcon icon="ph:user-bold" />
-            </template>
-          </NInput>
-        </NFormItem>
 
-        <NFormItem>
-          <NInput v-model:value="form.password" type="password" :placeholder="$t('login.passwordPlaceholder')">
-            <template #prefix>
-              <SvgIcon icon="mdi:password-outline" />
-            </template>
-          </NInput>
-        </NFormItem>
+      <div v-if="error" class="auth-error" role="alert">
+        <LineIcon name="circle-alert" :size="15" />
+        <span>{{ error }}</span>
+      </div>
 
-        <!-- <NFormItem v-if="isShowCaptcha">
-          <div class="w-[120px] h-[34px] mr-[20px] rounded border flex cursor-pointer">
-            <Captcha ref="captchaRef" src="/api/captcha/getImage" />
-          </div>
-          <NInput v-model:value="form.vcode" type="text" placeholder="请输入图像验证码" />
-        </NFormItem> -->
-        <NFormItem style="margin-top: 10px">
-          <NButton type="primary" block :loading="loading" @click="handleSubmit">
-            {{ $t('login.loginButton') }}
-          </NButton>
-        </NFormItem>
+      <button type="submit" class="auth-submit" :disabled="loading">
+        <span v-if="loading" class="auth-spinner" aria-hidden="true" />
+        <LineIcon v-else name="log-in" :size="16" />
+        {{ loading ? $t('ange.auth.loggingIn') : $t('login.loginButton') }}
+      </button>
 
-        <div v-if="ssoProviders.length > 0" class="flex flex-col items-center mt-2 mb-4">
-          <div class="w-full flex items-center justify-between text-slate-400 mb-4 px-2">
-            <div class="h-[1px] bg-slate-200 flex-1" />
-            <span class="px-2 text-xs">OR</span>
-            <div class="h-[1px] bg-slate-200 flex-1" />
-          </div>
-          <div class="flex gap-4 justify-center flex-wrap">
-            <NButton
-              v-for="provider in ssoProviders"
-              :key="provider.provider"
-              tertiary
-              @click="goSsoLogin(provider.provider)"
-            >
-              <template #icon>
-                <SvgIcon :icon="provider.provider === 'github' ? 'mdi:github' : provider.provider === 'google' ? 'mdi:google' : 'mdi:login'" />
-              </template>
-              {{ provider.name }}
-            </NButton>
-          </div>
+      <template v-if="ssoProviders.length > 0">
+        <div class="auth-divider">{{ $t('ange.auth.or') }}</div>
+        <div class="auth-sso">
+          <button
+            v-for="provider in ssoProviders"
+            :key="provider.provider"
+            type="button"
+            class="auth-sso-btn"
+            @click="goSsoLogin(provider.provider)"
+          >
+            <LineIcon :name="provider.provider === 'github' ? 'key-round' : 'shield'" :size="15" />
+            {{ provider.name }}
+          </button>
         </div>
-
-        <!-- <div class="flex justify-end">
-          <NButton v-if="isShowRegister" quaternary type="info" class="flex" @click="$router.push({ path: '/register' })">
-            注册
-          </NButton>
-          <NButton quaternary type="info" class="flex" @click="$router.push({ path: '/resetPassword' })">
-            忘记密码?
-          </NButton>
-        </div> -->
-
-        <div class="flex justify-center text-slate-300">
-          Powered By <a href="https://github.com/hslr-s/sun-panel" target="_blank" class="ml-[5px] text-slate-500">Sun-Panel</a>
-        </div>
-      </NForm>
-    </NCard>
-  </div>
+      </template>
+    </form>
+  </AuthShell>
 </template>
-
-  <style>
-    .login-container {
-        padding: 20px;
-        display: flex;
-        justify-content: center;
-        align-items: center;
-        height: 100vh;
-        background-color: #f2f6ff;
-    }
-
-    /* 夜间模式 */
-    .dark .login-container{
-      background-color: rgb(43, 43, 43);
-    }
-
-    @media (min-width: 600px) {
-        .login-card {
-            width: auto;
-            margin: 0px 10px;
-        }
-        .login-button {
-            width: 100%;
-        }
-    }
-
-    .login-card {
-        margin: 20px;
-        min-width:400px;
-    }
-
-  .login-title{
-    text-align: center;
-    margin: 20px;
-  }
-  </style>

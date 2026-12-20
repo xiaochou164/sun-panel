@@ -7,7 +7,8 @@ import { badRequest, failure, forbidden, notFound, safeError, success, unauthori
 import type { requireUser } from '../services/auth'
 import { checkBootstrap, createSession, currentUserOrFailure, deleteSession, ensureFirstAdmin, isUser, login, optionalUser, publicUser, readToken, requireAdmin } from '../services/auth'
 import { createMailProvider } from '../services/mail'
-import { R2StorageService, fileUrl, safeObjectKey } from '../services/storage'
+import { R2StorageService, fileUrl } from '../services/storage'
+import { decodeUploadKey, uploadResponse } from '../lib/uploads'
 
 export interface ApiVariables { user: SessionUser; visitMode: number }
 export const api = new Hono<{ Bindings: Env; Variables: ApiVariables }>()
@@ -15,6 +16,26 @@ export const api = new Hono<{ Bindings: Env; Variables: ApiVariables }>()
 async function jsonBody<T>(c: { req: { json: <T>() => Promise<T> } }): Promise<T | null> {
   try { return await c.req.json<T>() }
   catch { return null }
+}
+
+interface StoredExtraLink { title: string; url: string }
+
+function parseExtraLinks(value: unknown): StoredExtraLink[] {
+  let parsed: unknown = value
+  if (typeof value === 'string') {
+    try { parsed = JSON.parse(value || '[]') }
+    catch { return [] }
+  }
+  if (!Array.isArray(parsed))
+    return []
+  const links: StoredExtraLink[] = []
+  for (const entry of parsed) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry))
+      continue
+    const link = entry as Record<string, unknown>
+    links.push({ title: String(link.title ?? ''), url: String(link.url ?? '') })
+  }
+  return links
 }
 
 function iconFromRow(row: Record<string, unknown>) {
@@ -34,11 +55,94 @@ function iconFromRow(row: Record<string, unknown>) {
     sort: Number(row.sort ?? 0),
     itemIconGroupId: Number(row.item_icon_group_id),
     userId: Number(row.user_id),
+    extraLinks: parseExtraLinks(row.extra_links),
+    note: String(row.note ?? ''),
+    pinned: Boolean(Number(row.pinned ?? 0)),
   }
 }
 
 function groupFromRow(row: Record<string, unknown>) {
-  return { id: Number(row.id), createTime: row.created_at, updateTime: row.updated_at, icon: String(row.icon ?? ''), title: String(row.title ?? ''), description: String(row.description ?? ''), sort: Number(row.sort ?? 0), userId: Number(row.user_id) }
+  return { id: Number(row.id), createTime: row.created_at, updateTime: row.updated_at, icon: String(row.icon ?? ''), title: String(row.title ?? ''), description: String(row.description ?? ''), groupType: row.group_type === 'webpage' ? 'webpage' : 'website', sort: Number(row.sort ?? 0), userId: Number(row.user_id) }
+}
+
+const GROUP_TYPES = ['website', 'webpage'] as const
+type GroupType = typeof GROUP_TYPES[number]
+
+function isGroupType(value: unknown): value is GroupType {
+  return typeof value === 'string' && (GROUP_TYPES as readonly string[]).includes(value)
+}
+
+function normalizeUrlForValidation(raw: string) {
+  // Browsers strip surrounding whitespace and embedded ASCII control characters before parsing a URL.
+  let value = ''
+  for (const char of raw.trim()) {
+    const code = char.charCodeAt(0)
+    if (code >= 0x20 && code !== 0x7F)
+      value += char
+  }
+  return value
+}
+
+function isSafeMainUrl(raw: string) {
+  const value = normalizeUrlForValidation(raw)
+  if (!value)
+    return true
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(value))
+    return true // relative URLs without an explicit scheme remain supported
+  try {
+    const url = new URL(value)
+    return (url.protocol === 'http:' || url.protocol === 'https:') && Boolean(url.hostname)
+  }
+  catch { return false }
+}
+
+function isSafeExtraLinkUrl(raw: string) {
+  const trimmed = raw.trim()
+  if (trimmed.length > 1000)
+    return false
+  const value = normalizeUrlForValidation(trimmed)
+  if (!value)
+    return false
+  if (value.startsWith('/'))
+    return !value.startsWith('//') && !value.startsWith('/\\')
+  try {
+    const url = new URL(value)
+    return (url.protocol === 'http:' || url.protocol === 'https:') && Boolean(url.hostname)
+  }
+  catch { return false }
+}
+
+function validateExtraLinks(value: unknown): { value: StoredExtraLink[] } | { error: string } {
+  if (!Array.isArray(value))
+    return { error: 'extraLinks must be an array' }
+  if (value.length > 20)
+    return { error: 'extraLinks must contain at most 20 links' }
+  const links: StoredExtraLink[] = []
+  for (const entry of value) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry))
+      return { error: 'each extra link must be an object' }
+    const link = entry as Record<string, unknown>
+    if (typeof link.title !== 'string' || typeof link.url !== 'string')
+      return { error: 'each extra link requires string title and url' }
+    if (link.title.length > 60)
+      return { error: 'extra link title must be at most 60 characters' }
+    if (!isSafeExtraLinkUrl(link.url))
+      return { error: 'extra link url must be an http(s) URL or root-relative path' }
+    links.push({ title: link.title, url: link.url.trim() })
+  }
+  return { value: links }
+}
+
+function coercePinned(value: unknown): boolean | null {
+  if (typeof value === 'boolean')
+    return value
+  if (typeof value === 'number')
+    return value === 0 ? false : value === 1 ? true : null
+  if (value === 'true' || value === '1')
+    return true
+  if (value === 'false' || value === '0')
+    return false
+  return null
 }
 
 async function groupBelongsToUser(env: Env, groupId: number, userId: number) {
@@ -349,24 +453,27 @@ api.post('/panel/itemIconGroup/getList', async (c) => {
     await run(c.env, 'UPDATE item_icons SET item_icon_group_id = ? WHERE user_id = ? AND (item_icon_group_id IS NULL OR item_icon_group_id = 0)', created.meta.last_row_id, result.user.id)
     groups = await all<Record<string, unknown>>(c.env, 'SELECT * FROM item_icon_groups WHERE user_id = ? AND deleted_at IS NULL ORDER BY sort, created_at', result.user.id)
   }
-  return success(c, { list: groups.map(groupFromRow), count: 0 })
+  const list = groups.map(groupFromRow)
+  return success(c, { list, count: list.length })
 })
 
 api.post('/panel/itemIconGroup/edit', async (c) => {
   const result = await currentUserOrFailure(c)
   if (result.response)
     return result.response
-  const body = await jsonBody<{ id?: number; icon?: string; title?: string; description?: string; sort?: number }>(c)
+  const body = await jsonBody<{ id?: number; icon?: string; title?: string; description?: string; groupType?: unknown; sort?: number }>(c)
   if (!body || typeof body.title !== 'string' || body.title.length > 50)
     return badRequest(c)
+  if (body.groupType !== undefined && !isGroupType(body.groupType))
+    return badRequest(c, 'groupType must be website or webpage')
   if (body.id) {
     if (!await groupBelongsToUser(c.env, body.id, result.user.id))
       return forbidden(c)
-    await run(c.env, 'UPDATE item_icon_groups SET icon = ?, title = ?, description = ?, sort = COALESCE(?, sort), updated_at = datetime(\'now\') WHERE id = ? AND user_id = ?', String(body.icon ?? ''), body.title, String(body.description ?? '').slice(0, 1000), body.sort ?? null, body.id, result.user.id)
+    await run(c.env, 'UPDATE item_icon_groups SET icon = ?, title = ?, description = ?, group_type = COALESCE(?, group_type), sort = COALESCE(?, sort), updated_at = datetime(\'now\') WHERE id = ? AND user_id = ?', String(body.icon ?? ''), body.title, String(body.description ?? '').slice(0, 1000), body.groupType ?? null, body.sort ?? null, body.id, result.user.id)
     const row = await first<Record<string, unknown>>(c.env, 'SELECT * FROM item_icon_groups WHERE id = ?', body.id)
     return success(c, row ? groupFromRow(row) : undefined)
   }
-  const created = await c.env.DB.prepare('INSERT INTO item_icon_groups (icon, title, description, sort, user_id) VALUES (?, ?, ?, ?, ?)').bind(String(body.icon ?? ''), body.title, String(body.description ?? '').slice(0, 1000), body.sort ?? 0, result.user.id).run()
+  const created = await c.env.DB.prepare('INSERT INTO item_icon_groups (icon, title, description, group_type, sort, user_id) VALUES (?, ?, ?, ?, ?, ?)').bind(String(body.icon ?? ''), body.title, String(body.description ?? '').slice(0, 1000), body.groupType ?? 'website', body.sort ?? 0, result.user.id).run()
   const row = await first<Record<string, unknown>>(c.env, 'SELECT * FROM item_icon_groups WHERE id = ?', created.meta.last_row_id)
   return success(c, row ? groupFromRow(row) : undefined)
 })
@@ -403,26 +510,74 @@ api.post('/panel/itemIcon/getListByGroupId', async (c) => {
   const body = await jsonBody<{ itemIconGroupId?: number }>(c)
   if (!body || !Number.isInteger(body.itemIconGroupId))
     return badRequest(c)
-  const rows = await all<Record<string, unknown>>(c.env, 'SELECT * FROM item_icons WHERE item_icon_group_id = ? AND user_id = ? AND deleted_at IS NULL ORDER BY sort, created_at', body.itemIconGroupId, result.user.id)
+  const rows = await all<Record<string, unknown>>(c.env, 'SELECT * FROM item_icons WHERE item_icon_group_id = ? AND user_id = ? AND deleted_at IS NULL ORDER BY pinned DESC, sort, created_at', body.itemIconGroupId, result.user.id)
   return success(c, { list: rows.map(iconFromRow), count: 0 })
 })
 
-async function saveIcon(c: Parameters<typeof currentUserOrFailure>[0], body: Record<string, unknown>, user: SessionUser) {
+type SaveIconResult = { row: Record<string, unknown> } | { error: string }
+
+async function saveIcon(c: Parameters<typeof currentUserOrFailure>[0], body: Record<string, unknown>, user: SessionUser): Promise<SaveIconResult> {
   const groupId = Number(body.itemIconGroupId)
   if (!Number.isInteger(groupId) || groupId <= 0 || !await groupBelongsToUser(c.env, groupId, user.id))
-    return null
+    return { error: 'invalid group or icon' }
   const iconJson = JSON.stringify(body.icon && typeof body.icon === 'object' ? body.icon : {})
-  if (iconJson.length > 1000 || String(body.title ?? '').length > 50 || String(body.url ?? '').length > 1000)
-    return null
-  const values = [iconJson, String(body.title ?? ''), String(body.url ?? ''), String(body.lanUrl ?? ''), String(body.description ?? '').slice(0, 1000), Number(body.openMethod ?? 1), Number(body.sort ?? 9999), groupId, user.id]
-  if (Number(body.id)) {
-    if (!await first(c.env, 'SELECT id FROM item_icons WHERE id = ? AND user_id = ?', Number(body.id), user.id))
-      return null
-    await run(c.env, 'UPDATE item_icons SET icon_json = ?, title = ?, url = ?, lan_url = ?, description = ?, open_method = ?, sort = ?, item_icon_group_id = ?, updated_at = datetime(\'now\') WHERE id = ? AND user_id = ?', ...values.slice(0, 7), groupId, Number(body.id), user.id)
-    return first<Record<string, unknown>>(c.env, 'SELECT * FROM item_icons WHERE id = ?', Number(body.id))
+  const title = String(body.title ?? '')
+  const url = String(body.url ?? '')
+  const lanUrl = String(body.lanUrl ?? '')
+  if (iconJson.length > 1000 || title.length > 50 || url.length > 1000)
+    return { error: 'invalid group or icon' }
+  if (!isSafeMainUrl(url) || !isSafeMainUrl(lanUrl))
+    return { error: 'main url and lanUrl must use http(s) or a relative path' }
+
+  const existingRow = Number(body.id)
+    ? await first<Record<string, unknown>>(c.env, 'SELECT * FROM item_icons WHERE id = ? AND user_id = ?', Number(body.id), user.id)
+    : null
+  if (Number(body.id) && !existingRow)
+    return { error: 'invalid group or icon' }
+
+  // New fields are optional on updates: omitted fields keep their stored values, including legacy raw data.
+  let extraLinksJson: string
+  if (body.extraLinks !== undefined) {
+    const links = validateExtraLinks(body.extraLinks)
+    if ('error' in links)
+      return { error: links.error }
+    extraLinksJson = JSON.stringify(links.value)
   }
-  const created = await c.env.DB.prepare('INSERT INTO item_icons (icon_json, title, url, lan_url, description, open_method, sort, item_icon_group_id, user_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(...values).run()
-  return first<Record<string, unknown>>(c.env, 'SELECT * FROM item_icons WHERE id = ?', created.meta.last_row_id)
+  else {
+    extraLinksJson = existingRow ? String(existingRow.extra_links ?? '[]') : '[]'
+  }
+
+  let note: string
+  if (body.note !== undefined) {
+    if (typeof body.note !== 'string' || body.note.length > 4000)
+      return { error: 'note must be a string of at most 4000 characters' }
+    note = body.note
+  }
+  else {
+    note = existingRow ? String(existingRow.note ?? '') : ''
+  }
+
+  let pinnedValue: boolean
+  if (body.pinned !== undefined) {
+    const coerced = coercePinned(body.pinned)
+    if (coerced === null)
+      return { error: 'pinned must be a boolean' }
+    pinnedValue = coerced
+  }
+  else {
+    pinnedValue = existingRow ? Boolean(Number(existingRow.pinned ?? 0)) : false
+  }
+  const pinned = pinnedValue ? 1 : 0
+
+  const description = String(body.description ?? '').slice(0, 1000)
+  const openMethod = Number(body.openMethod ?? 1)
+  const sort = Number(body.sort ?? 9999)
+  if (existingRow) {
+    await run(c.env, 'UPDATE item_icons SET icon_json = ?, title = ?, url = ?, lan_url = ?, description = ?, open_method = ?, sort = ?, item_icon_group_id = ?, extra_links = ?, note = ?, pinned = ?, updated_at = datetime(\'now\') WHERE id = ? AND user_id = ?', iconJson, title, url, lanUrl, description, openMethod, sort, groupId, extraLinksJson, note, pinned, Number(body.id), user.id)
+    return { row: (await first<Record<string, unknown>>(c.env, 'SELECT * FROM item_icons WHERE id = ?', Number(body.id))) as Record<string, unknown> }
+  }
+  const created = await c.env.DB.prepare('INSERT INTO item_icons (icon_json, title, url, lan_url, description, open_method, sort, item_icon_group_id, user_id, extra_links, note, pinned) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(iconJson, title, url, lanUrl, description, openMethod, sort, groupId, user.id, extraLinksJson, note, pinned).run()
+  return { row: (await first<Record<string, unknown>>(c.env, 'SELECT * FROM item_icons WHERE id = ?', created.meta.last_row_id)) as Record<string, unknown> }
 }
 
 api.post('/panel/itemIcon/edit', async (c) => {
@@ -432,8 +587,8 @@ api.post('/panel/itemIcon/edit', async (c) => {
   const body = await jsonBody<Record<string, unknown>>(c)
   if (!body)
     return badRequest(c)
-  const row = await saveIcon(c, body, result.user)
-  return row ? success(c, iconFromRow(row)) : badRequest(c, 'invalid group or icon')
+  const saved = await saveIcon(c, body, result.user)
+  return 'error' in saved ? badRequest(c, saved.error) : success(c, iconFromRow(saved.row))
 })
 
 api.post('/panel/itemIcon/addMultiple', async (c) => {
@@ -445,10 +600,12 @@ api.post('/panel/itemIcon/addMultiple', async (c) => {
     return badRequest(c)
   const saved = []
   for (const item of body) {
-    const row = await saveIcon(c, item, result.user)
-    if (!row)
+    if (!item || typeof item !== 'object' || Array.isArray(item))
       return badRequest(c, 'invalid group or icon')
-    saved.push(iconFromRow(row))
+    const outcome = await saveIcon(c, item, result.user)
+    if ('error' in outcome)
+      return badRequest(c, outcome.error)
+    saved.push(iconFromRow(outcome.row))
   }
   return success(c, saved)
 })
@@ -858,14 +1015,10 @@ api.post('/system/ssoConfig/save', async (c) => {
 })
 
 api.get('/uploads/*', async (c) => {
-  const key = c.req.path.replace(/^\/api\/uploads\//, '')
-  if (!safeObjectKey(key))
+  const key = decodeUploadKey(c.req.path, '/api/uploads/')
+  if (key === null)
     return notFound(c)
-  const object = await new R2StorageService(c.env).get(key)
-  if (!object)
-    return notFound(c)
-  const headers = new Headers(); object.writeHttpMetadata(headers); headers.set('etag', object.httpEtag); headers.set('Cache-Control', 'public, max-age=31536000, immutable')
-  return new Response(object.body, { headers })
+  return uploadResponse(c.env, key, c.req.method)
 })
 
 api.get('/custom/:name', async (c) => {

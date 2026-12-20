@@ -2,8 +2,8 @@ import { Hono } from 'hono'
 import type { Env } from './env'
 import { api } from './routes/api'
 import mcp from './routes/mcp'
-import { R2StorageService, safeObjectKey } from './services/storage'
 import { first } from './lib/db'
+import { decodeUploadKey, uploadResponse } from './lib/uploads'
 
 const app = new Hono<{ Bindings: Env }>()
 app.route('/api', api)
@@ -12,14 +12,10 @@ app.route('/mcp', mcp)
 async function dynamicResource(request: Request, env: Env): Promise<Response | null> {
   const url = new URL(request.url)
   if (url.pathname.startsWith('/uploads/')) {
-    const key = decodeURIComponent(url.pathname.slice('/uploads/'.length))
-    if (!safeObjectKey(key))
+    const key = decodeUploadKey(url.pathname, '/uploads/')
+    if (key === null)
       return new Response(JSON.stringify({ code: 1202, msg: 'No data record found' }), { status: 404, headers: { 'Content-Type': 'application/json' } })
-    const object = await new R2StorageService(env).get(key)
-    if (!object)
-      return null
-    const headers = new Headers(); object.writeHttpMetadata(headers); headers.set('etag', object.httpEtag); headers.set('Cache-Control', 'public, max-age=31536000, immutable')
-    return new Response(object.body, { headers })
+    return uploadResponse(env, key, request.method)
   }
   if (url.pathname === '/custom/index.css' || url.pathname === '/custom/index.js') {
     const name = url.pathname.endsWith('.css') ? 'index.css' : 'index.js'

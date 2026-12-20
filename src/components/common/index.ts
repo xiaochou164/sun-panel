@@ -1,5 +1,7 @@
 import HoverButton from './HoverButton/index.vue'
 import SvgIcon from './SvgIcon/index.vue'
+import LineIcon from './LineIcon/index.vue'
+import AuthShell from './AuthShell/index.vue'
 import Captcha from './Captcha/index.vue'
 import Verification from './Verification/index.vue'
 import ItemIcon from './ItemIcon/index.vue'
@@ -14,6 +16,8 @@ export {
   Verification,
   HoverButton,
   SvgIcon,
+  LineIcon,
+  AuthShell,
   Captcha,
   ItemIcon,
   NaiveProvider,

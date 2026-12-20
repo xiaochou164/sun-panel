@@ -4,6 +4,7 @@ import { t } from '@/locales'
 
 const props = defineProps<{
   hideSecond?: boolean
+  dateShow?: boolean
 }>()
 
 interface CurrentDate {
@@ -31,11 +32,8 @@ function updateCurrentDate() {
     currentDate.value.time = `${hours}:${minutes}`
   }
 
-  // 获取当前的日期
   const day = now.getDate()
-  const month = now.getMonth() + 1 // 月份从0开始，所以要加1
-  // const year = now.getFullYear()
-
+  const month = now.getMonth() + 1
   const daysOfWeek = [
     t('deskModule.clock.sun'),
     t('deskModule.clock.mon'),
@@ -45,20 +43,18 @@ function updateCurrentDate() {
     t('deskModule.clock.fri'),
     t('deskModule.clock.sat'),
   ]
-  // const daysOfWeek = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
   currentDate.value.week = daysOfWeek[now.getDay()]
   currentDate.value.date = `${month}-${day}`
 }
 
-const updateClock = () => {
+const intervalId = setInterval(updateClock, 1000)
+
+function updateClock() {
   updateCurrentDate()
 }
 
-const intervalId = setInterval(updateClock, 1000)
-
 onMounted(() => {
   updateClock()
-  updateCurrentDate()
 })
 
 onBeforeUnmount(() => {
@@ -68,16 +64,46 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="clock w-full text-center">
-    <span class="clock-time text-2xl sm:text-2xl md:text-3xl font-[600]">
-      {{ currentDate.time }}
-    </span>
-    <div class="hidden sm:hidden md:block">
-      <span class="clock-date mr-1">
-        {{ currentDate.date }}
-      </span>
-      <span class="clock-week">
-        {{ currentDate.week }}
-      </span>
+    <span class="clock-time">{{ currentDate.time }}</span>
+    <div v-if="dateShow" class="clock-date-line">
+      <span class="clock-date">{{ currentDate.date }}</span>
+      <span class="clock-week">{{ currentDate.week }}</span>
     </div>
   </div>
 </template>
+
+<style scoped>
+.clock {
+  user-select: none;
+}
+
+.clock-time {
+  display: block;
+  color: var(--sp-bg-text);
+  font-family: var(--sp-font-mono);
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -.02em;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, .45);
+}
+
+.clock-date-line {
+  margin-top: 2px;
+  color: var(--sp-bg-text-muted);
+  font-size: 13px;
+  letter-spacing: .01em;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, .35);
+}
+
+.clock-date {
+  margin-right: 6px;
+}
+
+@media (max-width: 520px) {
+  .clock-time {
+    font-size: 24px;
+  }
+}
+</style>
