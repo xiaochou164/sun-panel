@@ -58,8 +58,8 @@ const textColor = computed(() => {
 
     <!-- 极简(小)图标（APP） -->
     <div v-if="iconStyleValue !== PanelPanelConfigStyleEnum.info" class="tile-compact">
-      <div class="tile-compact-surface" :style="{ background: itemInfo?.icon?.backgroundColor || 'transparent' }">
-        <ItemIcon :item-icon="itemInfo?.icon" :size="36" />
+      <div class="tile-compact-surface">
+        <ItemIcon :item-icon="itemInfo?.icon" force-background="transparent" :size="36" />
       </div>
       <div v-if="!iconTextIconHideTitle" class="tile-compact-title">
         {{ itemInfo?.title }}
