@@ -56,13 +56,12 @@ const defaultState: State = {
 
 const state = ref<State>({ ...defaultState })
 
-const engineOptions = ref<Array<{ label: string, key: string, icon: string }>>([])
+const engineOptions = ref<Array<{ label: string, key: string }>>([])
 
 function rebuildEngineOptions() {
   engineOptions.value = state.value.searchEngineList.map((engine, index) => ({
     label: engine.title,
     key: String(index),
-    icon: engine.iconSrc || SvgSrcGoogle,
   }))
 }
 
