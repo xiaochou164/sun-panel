@@ -1,7 +1,7 @@
 import { get, post } from '@/utils/request'
 
 /** New webpage bookmark API. Paths are relative to the configured /api base URL. */
-export function listBookmarks<T = Common.ListResponse<Bookmark.Info[]>>(params?: { folderId?: number | string, q?: string, tag?: string }) {
+export function listBookmarks<T = Common.ListResponse<Bookmark.Info[]>>(params?: { folderId?: number | string, q?: string, tag?: string, limit?: number, offset?: number }) {
   return get<T>({ url: '/bookmarks', data: params })
 }
 

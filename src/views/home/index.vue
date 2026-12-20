@@ -292,7 +292,7 @@ async function loadWebpageBookmarks(fallbackGroups: ItemGroup[]) {
   try {
     const [folderResponse, bookmarkResponse] = await Promise.all([
       listBookmarkFolders<Common.ListResponse<Bookmark.Folder[]>>(),
-      listBookmarks<Common.ListResponse<Bookmark.Info[]>>(),
+      listBookmarks<Common.ListResponse<Bookmark.Info[]>>({ limit: 200 }),
     ])
     if (folderResponse.code !== 0 || bookmarkResponse.code !== 0)
       return
