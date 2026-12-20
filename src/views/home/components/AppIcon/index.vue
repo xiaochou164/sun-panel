@@ -44,7 +44,7 @@ const textColor = computed(() => {
       :style="{ background: itemInfo?.icon?.backgroundColor || defaultBackground }"
     >
       <div class="tile-detail-icon">
-        <ItemIcon :item-icon="itemInfo?.icon" force-background="transparent" :size="42" />
+        <ItemIcon :item-icon="itemInfo?.icon" force-background="transparent" :size="36" />
       </div>
       <div class="tile-detail-text" :style="{ color: (iconTextColor === '#ffffff') ? textColor : iconTextColor }">
         <div class="tile-detail-title">
@@ -59,7 +59,7 @@ const textColor = computed(() => {
     <!-- 极简(小)图标（APP） -->
     <div v-if="iconStyleValue !== PanelPanelConfigStyleEnum.info" class="tile-compact">
       <div class="tile-compact-surface" :style="{ background: itemInfo?.icon?.backgroundColor || 'transparent' }">
-        <ItemIcon :item-icon="itemInfo?.icon" :size="48" />
+        <ItemIcon :item-icon="itemInfo?.icon" :size="36" />
       </div>
       <div v-if="!iconTextIconHideTitle" class="tile-compact-title">
         {{ itemInfo?.title }}
@@ -73,9 +73,9 @@ const textColor = computed(() => {
   user-select: none;
 }
 
-/* compact tile, AnGe style: 84x84, 60x60 icon surface, title below */
+/* compact tile, AnGe style: 60x60, 36x36 icon, title below */
 .tile-compact {
-  width: 84px;
+  width: 60px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -84,8 +84,8 @@ const textColor = computed(() => {
 }
 
 .tile-compact-surface {
-  width: 84px;
-  height: 84px;
+  width: 60px;
+  height: 60px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -111,7 +111,7 @@ const textColor = computed(() => {
 }
 
 .tile-compact-title {
-  max-width: 84px;
+  max-width: 60px;
   overflow: hidden;
   color: var(--sp-bg-text);
   font-size: 12px;

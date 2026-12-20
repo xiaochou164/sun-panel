@@ -1414,7 +1414,7 @@ html {
 /* grids */
 .grid-compact {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
   gap: 18px;
   justify-items: start;
 }
@@ -1454,8 +1454,8 @@ html {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 84px;
-  height: 84px;
+  width: 60px;
+  height: 60px;
   border-radius: var(--sp-ui-radius);
   border: 1px dashed var(--sp-bg-border);
   background: var(--sp-control-bg);
