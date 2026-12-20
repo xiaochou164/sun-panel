@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>保存到 Sun-Panel</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main>
+    <h1>保存到 Sun-Panel</h1>
+    <label>标题<input id="title" type="text"></label>
+    <label>网址<input id="url" type="url" readonly></label>
+    <label>文件夹<select id="folder"><option value="">未分类</option></select></label>
+    <label>标签<input id="tags" type="text" placeholder="用逗号分隔"></label>
+    <label>备注<textarea id="note" rows="2"></textarea></label>
+    <details>
+      <summary>连接设置</summary>
+      <label>Sun-Panel 地址<input id="base" type="url" placeholder="https://home.sundays.ink"></label>
+      <label>API Token<input id="token" type="password" placeholder="登录后从开发者工具获取 token"></label>
+    </details>
+    <button id="save">保存网页收藏</button>
+    <p id="status" role="status"></p>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -29,14 +29,36 @@ async function dynamicResource(request: Request, env: Env): Promise<Response | n
   return null
 }
 
+function corsOrigin(request: Request) {
+  const origin = request.headers.get('Origin') || ''
+  if (origin === 'https://home.sundays.ink' || origin.startsWith('chrome-extension://'))
+    return origin
+  return ''
+}
+
+function withCors(response: Response, origin: string) {
+  if (!origin)
+    return response
+  const headers = new Headers(response.headers)
+  headers.set('Access-Control-Allow-Origin', origin)
+  headers.set('Access-Control-Allow-Credentials', 'true')
+  headers.set('Access-Control-Allow-Headers', 'Authorization, Content-Type, token')
+  headers.set('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS')
+  headers.append('Vary', 'Origin')
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
+}
+
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext) {
+    const origin = corsOrigin(request)
+    if (request.method === 'OPTIONS' && origin)
+      return withCors(new Response(null, { status: 204 }), origin)
     const dynamic = await dynamicResource(request, env)
     if (dynamic)
-      return dynamic
+      return withCors(dynamic, origin)
     const pathname = new URL(request.url).pathname
     if (pathname.startsWith('/api/') || pathname === '/api' || pathname === '/mcp')
-      return app.fetch(request, env, ctx)
+      return withCors(await app.fetch(request, env, ctx), origin)
     return env.ASSETS.fetch(request)
   },
 }

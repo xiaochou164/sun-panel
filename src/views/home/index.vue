@@ -1296,8 +1296,16 @@ html {
 }
 
 .sp-hero :deep(.clock) {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
   width: auto;
   flex: 0 0 auto;
+}
+
+.sp-hero :deep(.clock-date-line) {
+  margin-top: 0;
+  white-space: nowrap;
 }
 
 .sp-hero-title {
