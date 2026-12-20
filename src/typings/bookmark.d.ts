@@ -37,4 +37,16 @@ declare namespace Bookmark {
     items?: Folder[]
     folders?: Folder[]
   }
+
+  interface TagListData {
+    list?: string[] | Array<{ name?: string, tag?: string, count?: number }>
+    items?: string[] | Array<{ name?: string, tag?: string, count?: number }>
+    tags?: string[] | Array<{ name?: string, tag?: string, count?: number }>
+  }
+
+  interface ExportData {
+    bookmarks?: Info[]
+    folders?: Folder[]
+    [key: string]: unknown
+  }
 }

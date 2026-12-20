@@ -1,8 +1,23 @@
 import { get, post } from '@/utils/request'
 
 /** New webpage bookmark API. Paths are relative to the configured /api base URL. */
-export function listBookmarks<T = Common.ListResponse<Bookmark.Info[]>>(params?: { folderId?: number | string, q?: string }) {
+export function listBookmarks<T = Common.ListResponse<Bookmark.Info[]>>(params?: { folderId?: number | string, q?: string, tag?: string }) {
   return get<T>({ url: '/bookmarks', data: params })
+}
+
+/** Return the distinct tags used by webpage bookmarks. */
+export function listBookmarkTags<T = Bookmark.TagListData>() {
+  return get<T>({ url: '/bookmarks/tags' })
+}
+
+/** Export webpage bookmarks as a JSON-compatible payload. */
+export function exportBookmarks<T = Bookmark.ExportData>(format: 'json' | 'html' = 'json') {
+  return get<T>({ url: '/bookmarks/export', data: format === 'json' ? undefined : { format } })
+}
+
+/** Import a previously exported webpage bookmark payload. */
+export function importBookmarks<T = unknown>(payload: unknown) {
+  return post<T>({ url: '/bookmarks/import', data: payload })
 }
 
 export function listBookmarkFolders<T = Common.ListResponse<Bookmark.Folder[]>>() {

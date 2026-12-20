@@ -8,7 +8,7 @@ import { LineIcon } from '@/components/common'
 import { deletes, edit as editItemApi, getListByGroupId, saveSort } from '@/api/panel/itemIcon'
 import { edit as editGroupApi, getList as getGroupList } from '@/api/panel/itemIconGroup'
 
-import { bookmarkToPanelItem, deleteBookmark, listBookmarkFolders, listBookmarks, updateBookmark, updateBookmarkFolder } from '@/api/bookmarks'
+import { bookmarkToPanelItem, deleteBookmark, exportBookmarks, importBookmarks, listBookmarkFolders, listBookmarkTags, listBookmarks, updateBookmark, updateBookmarkFolder } from '@/api/bookmarks'
 import { setTitle, updateLocalUserInfo } from '@/utils/cmn'
 import { useAppStore, useAuthStore, usePanelState } from '@/store'
 import { PanelPanelConfigStyleEnum, PanelStateNetworkModeEnum } from '@/enums'
@@ -49,6 +49,10 @@ const settingModalShow = ref(false)
 const items = ref<ItemGroup[]>([])
 const searchTerm = ref('')
 const viewMode = ref<Panel.GroupType>('website')
+const bookmarkTags = ref<string[]>([])
+const selectedBookmarkTag = ref('')
+const bookmarkImportInput = ref<HTMLInputElement | null>(null)
+const bookmarkImporting = ref(false)
 
 const renameModalShow = ref(false)
 const renameTitle = ref('')
@@ -87,10 +91,15 @@ function matchItem(item: Panel.ItemInfo, keyword: string) {
 const filterGroups = computed<ItemGroup[]>(() => {
   const source = viewMode.value === 'website' ? websiteGroups.value : webpageGroups.value
   const keyword = searchTerm.value.trim().toLowerCase()
-  if (!keyword)
+  const tag = selectedBookmarkTag.value
+  if (!keyword && !tag)
     return source
   return source
-    .map(group => ({ ...group, items: (group.items ?? []).filter(item => matchItem(item, keyword)) }))
+    .map(group => ({ ...group, items: (group.items ?? []).filter(item => {
+      const matchesKeyword = !keyword || matchItem(item, keyword)
+      const matchesTag = !tag || (item.tags ?? []).some(itemTag => itemTag === tag)
+      return matchesKeyword && matchesTag
+    }) }))
     .filter(group => (group.items ?? []).length > 0)
 })
 
@@ -205,6 +214,71 @@ function getFolderArray(data: Bookmark.FolderListData | Bookmark.Folder[] | unde
   return data?.list ?? data?.items ?? data?.folders ?? []
 }
 
+async function handleBookmarkExport(format: 'json' | 'html' = 'json') {
+  try {
+    const response = await exportBookmarks(format)
+    if (response.code !== 0)
+      throw new Error(response.msg)
+    const isHtml = format === 'html'
+    const content = isHtml ? String((response.data as any)?.content ?? '') : JSON.stringify(response.data ?? {}, null, 2)
+    const blob = new Blob([content], { type: isHtml ? 'text/html;charset=utf-8' : 'application/json;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `sun-panel-bookmarks-${new Date().toISOString().slice(0, 10)}.${isHtml ? 'html' : 'json'}`
+    link.click()
+    URL.revokeObjectURL(url)
+    ms.success('收藏已导出')
+  }
+  catch {
+    ms.error('收藏导出失败')
+  }
+}
+
+function openBookmarkImport() {
+  bookmarkImportInput.value?.click()
+}
+
+async function handleBookmarkImport(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file)
+    return
+  bookmarkImporting.value = true
+  try {
+    const text = await file.text()
+    const payload = /\.html?$/i.test(file.name) || file.type.includes('html') ? text : JSON.parse(text)
+    const response = await importBookmarks(payload)
+    if (response.code !== 0)
+      throw new Error(response.msg)
+    ms.success('收藏已导入')
+    getList()
+  }
+  catch {
+    ms.error('收藏导入失败，请选择有效的 JSON 文件')
+  }
+  finally {
+    bookmarkImporting.value = false
+  }
+}
+
+function getTagArray(data: Bookmark.TagListData | string[] | undefined): string[] {
+  if (Array.isArray(data))
+    return data.filter(Boolean).map(String)
+  const values = data?.list ?? data?.items ?? data?.tags ?? []
+  return values.map(value => typeof value === 'string' ? value : (value.name || value.tag || '')).filter(Boolean)
+}
+
+async function loadBookmarkTags() {
+  try {
+    const response = await listBookmarkTags()
+    if (response.code === 0)
+      bookmarkTags.value = getTagArray(response.data)
+  }
+  catch { /* tags API is optional during rollout */ }
+}
+
 async function loadWebpageBookmarks(fallbackGroups: ItemGroup[]) {
   try {
     const [folderResponse, bookmarkResponse] = await Promise.all([
@@ -248,6 +322,7 @@ function getList() {
           updateItemIconGroupByNet(group.id)
       }
       void loadWebpageBookmarks(items.value.filter(group => group.groupType === 'webpage'))
+      void loadBookmarkTags()
     }
   })
 }
@@ -753,6 +828,17 @@ function handWindowIframeIdLoad() {
           </div>
         </header>
 
+        <div v-if="viewMode === 'webpage'" class="sp-bookmark-tools sp-glass">
+          <span class="sp-bookmark-current-tag">当前标签：{{ selectedBookmarkTag || '全部' }}</span>
+          <button v-for="tag in bookmarkTags" :key="tag" type="button" class="sp-bookmark-tag" :class="{ active: selectedBookmarkTag === tag }" @click="selectedBookmarkTag = selectedBookmarkTag === tag ? '' : tag">
+            {{ tag }}
+          </button>
+          <button type="button" class="sp-bookmark-action" :disabled="bookmarkImporting" @click="openBookmarkImport">导入</button>
+          <button type="button" class="sp-bookmark-action" @click="handleBookmarkExport('json')">导出 JSON</button>
+          <button type="button" class="sp-bookmark-action" @click="handleBookmarkExport('html')">导出 HTML</button>
+          <input ref="bookmarkImportInput" type="file" accept="application/json,.json,text/html,.html,.htm" hidden @change="handleBookmarkImport">
+        </div>
+
         <!-- 主视觉 -->
         <section v-if="panelState.panelConfig.brandShow" class="sp-hero">
           <div class="sp-hero-brand">
@@ -1044,6 +1130,46 @@ html {
 
 .sp-topbar.without-search .sp-tools {
   justify-self: end;
+}
+
+.sp-bookmark-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 8px;
+  border-radius: var(--sp-ui-radius-sm);
+}
+
+.sp-bookmark-current-tag {
+  color: var(--sp-bg-text-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.sp-bookmark-tag,
+.sp-bookmark-action {
+  border: 1px solid var(--sp-bg-border);
+  border-radius: var(--sp-ui-radius-pill);
+  padding: 3px 9px;
+  background: transparent;
+  color: var(--sp-bg-text-muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.sp-bookmark-tag.active,
+.sp-bookmark-tag:hover,
+.sp-bookmark-action:hover {
+  border-color: var(--sp-accent);
+  background: var(--sp-accent-tint);
+  color: var(--sp-bg-text);
+}
+
+.sp-bookmark-action:disabled {
+  cursor: wait;
+  opacity: .55;
 }
 
 .sp-glass {

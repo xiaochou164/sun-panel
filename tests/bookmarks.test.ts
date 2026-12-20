@@ -47,8 +47,26 @@ describe('bookmarks API', () => {
     const updated = await request(environment, `/api/bookmarks/${id}`, json({ title: 'Updated', tags: ['work'] }, token, 'PATCH'))
     expect(updated.body.data.title).toBe('Updated')
     expect((await request(environment, '/api/bookmarks/tags/summary', { headers: { Authorization: `Bearer ${token}` } })).body.data.list).toEqual([{ tag: 'work', count: 1 }])
+    expect((await request(environment, '/api/bookmarks/tags/work', json({ name: 'dev' }, token, 'PATCH'))).body.code).toBe(0)
+    expect((await request(environment, '/api/bookmarks/tags/dev', { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } })).body.code).toBe(0)
     expect((await request(environment, `/api/bookmarks/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } })).body.code).toBe(0)
     expect((await request(environment, '/api/bookmarks', { headers: { Authorization: `Bearer ${token}` } })).body.data.count).toBe(0)
     expect((await request(environment, `/api/bookmarks/${id}/restore`, json({}, token))).body.data.title).toBe('Updated')
+  })
+
+  it('imports Sun-Panel JSON and exports Netscape HTML with real newlines', async () => {
+    const environment = env()
+    const setup = await request(environment, '/api/setup', json({ username: 'import@example.com', password: 'correct horse battery staple' }))
+    const token = setup.body.data.token
+    const imported = await request(environment, '/api/bookmarks/import', json({
+      version: 1,
+      folders: [{ name: 'Docs' }],
+      bookmarks: [{ title: 'Example', url: 'https://example.com', tags: ['docs'], folderName: 'Docs' }],
+    }, token))
+    expect(imported.body.data.imported).toBe(1)
+    const exported = await request(environment, '/api/bookmarks/export?format=netscape', { headers: { Authorization: `Bearer ${token}` } })
+    expect(exported.body.data.content).toContain('<A HREF="https://example.com"')
+    expect(exported.body.data.content).toContain('\n')
+    expect(exported.body.data.content).not.toContain('\\n')
   })
 })
