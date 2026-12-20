@@ -137,11 +137,11 @@ function handleLanguageSelect(key: 'zh-CN' | 'en-US') {
           <p class="auth-subtitle">{{ subtitle }}</p>
         </div>
 
-        <RouterLink v-if="showPublicLink && publicAvailable" to="/" class="auth-public">
+        <a v-if="showPublicLink && publicAvailable" href="/" class="auth-public">
           <LineIcon name="globe" :size="16" />
           <span>{{ $t('ange.auth.publicSpace') }}</span>
           <LineIcon name="arrow-right" :size="15" class="auth-public-arrow" />
-        </RouterLink>
+        </a>
 
         <div v-if="showPublicLink && publicAvailable" class="auth-divider" role="separator" aria-label="OR">
           <span>OR</span>
