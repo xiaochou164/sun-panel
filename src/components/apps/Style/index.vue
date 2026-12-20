@@ -573,6 +573,25 @@ onMounted(() => {
   min-width: 0;
 }
 
+/* Keep toggle controls aligned with their labels instead of creating a second row. */
+.sp-field:has(.n-switch) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 10px;
+  align-items: center;
+}
+
+.sp-field:has(.n-switch) .sp-field-label,
+.sp-field:has(.n-switch) .sp-field-value {
+  grid-column: 1;
+}
+
+.sp-field:has(.n-switch) .n-switch {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  justify-self: end;
+}
+
 .sp-field-wide {
   grid-column: 1 / -1;
 }

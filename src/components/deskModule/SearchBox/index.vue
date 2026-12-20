@@ -178,6 +178,7 @@ onBeforeUnmount(() => {
       <NDropdown
         trigger="click"
         placement="bottom-start"
+        content-class="sp-engine-popover"
         :options="engineOptions"
         :show-arrow="true"
         @select="handleEngineSelect"
@@ -234,6 +235,17 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+:global(.v-binder-follower-content:has(.sp-engine-popover)) {
+  z-index: 3000;
+}
+
+:global(.sp-engine-popover) {
+  margin-top: 6px;
+  overflow: hidden;
+  border-radius: var(--sp-ui-radius-sm);
+  box-shadow: var(--sp-shadow-md);
+}
+
 .search-box {
   position: relative;
 }

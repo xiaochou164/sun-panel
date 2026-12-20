@@ -1085,11 +1085,11 @@ html {
 
 .home-wallpaper {
   position: absolute;
-  inset: -40px;
-  width: calc(100% + 80px);
-  height: calc(100% + 80px);
+  inset: 0;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
-  transform: scale(1.02);
+  transform: none;
   transition: filter .4s var(--sp-ease);
 }
 
@@ -1272,9 +1272,10 @@ html {
 .sp-hero {
   order: 1;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
-  gap: 4px;
+  justify-content: center;
+  gap: 18px;
   margin: 12px 0 24px;
   text-align: center;
 }
@@ -1283,6 +1284,7 @@ html {
   display: flex;
   align-items: center;
   gap: 12px;
+  flex: 0 0 auto;
 }
 
 .sp-hero-logo {
@@ -1291,6 +1293,11 @@ html {
   border-radius: 13px;
   object-fit: cover;
   box-shadow: var(--sp-shadow-md);
+}
+
+.sp-hero :deep(.clock) {
+  width: auto;
+  flex: 0 0 auto;
 }
 
 .sp-hero-title {
