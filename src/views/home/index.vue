@@ -1108,6 +1108,8 @@ html {
 
 .home-content {
   position: relative;
+  display: flex;
+  flex-direction: column;
   margin: 0 auto;
   padding: 0 max(20px, calc((100% - var(--sp-content-max, 1300px)) / 2 + var(--sp-content-pad, 50px)));
   padding-left: var(--sp-content-pad, 50px);
@@ -1116,6 +1118,7 @@ html {
 
 /* topbar */
 .sp-topbar {
+  order: 2;
   display: grid;
   grid-template-columns: auto minmax(0, 560px) auto;
   align-items: center;
@@ -1133,6 +1136,7 @@ html {
 }
 
 .sp-bookmark-tools {
+  order: 3;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -1266,11 +1270,12 @@ html {
 
 /* hero */
 .sp-hero {
+  order: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  margin: 42px 0 34px;
+  margin: 12px 0 24px;
   text-align: center;
 }
 
@@ -1299,14 +1304,16 @@ html {
 
 /* monitor */
 .home-monitor {
+  order: 4;
   margin-bottom: 28px;
 }
 
 /* groups */
 .home-groups {
+  order: 5;
   display: flex;
   flex-direction: column;
-  gap: 35px;
+  gap: 28px;
 }
 
 .sp-group-section {
@@ -1564,6 +1571,7 @@ html {
 
 /* footer */
 .home-footer {
+  order: 6;
   margin-top: 46px;
   color: var(--sp-bg-text-muted);
   font-size: 12px;

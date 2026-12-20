@@ -100,10 +100,8 @@ function handleSearchClick() {
   const url = state.value.currentSearchEngine.url
   const fullUrl = replaceOrAppendKeywordToUrl(url, searchTerm.value.trim())
   handleClearSearchTerm()
-  if (state.value.newWindowOpen)
-    window.open(fullUrl)
-  else
-    window.location.href = fullUrl
+  // Keep the panel layout intact while opening search results separately.
+  window.open(fullUrl, '_blank', 'noopener,noreferrer')
 }
 
 const handleItemSearch = () => {
