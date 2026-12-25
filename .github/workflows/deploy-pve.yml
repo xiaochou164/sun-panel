@@ -16,32 +16,12 @@ concurrency:
 
 jobs:
   deploy:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, pve1-debian]
     steps:
-      - name: Configure SSH
-        env:
-          DEPLOY_KEY: ${{ secrets.SERVER_SSH_KEY }}
-        run: |
-          install -d -m 700 ~/.ssh
-          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/pve1_deploy
-          chmod 600 ~/.ssh/pve1_deploy
-          ssh-keyscan -H pve1-debian.230101.xyz >> ~/.ssh/known_hosts 2>/dev/null || true
+      - name: Checkout
+        uses: actions/checkout@v4
 
       - name: Build and restart full-stack image
-        env:
-          REPOSITORY: ${{ github.repository }}
-          REVISION: ${{ github.sha }}
         run: |
-          ssh -o StrictHostKeyChecking=no -o ConnectTimeout=30 -i ~/.ssh/pve1_deploy root@pve1-debian.230101.xyz \
-            "REPOSITORY='$REPOSITORY' REVISION='$REVISION' bash -s" <<'REMOTE'
-          set -euo pipefail
-          if [ ! -d /opt/sun-panel-build/.git ]; then
-            rm -rf /opt/sun-panel-build
-            git clone "https://github.com/${REPOSITORY}.git" /opt/sun-panel-build
-          fi
-          git -C /opt/sun-panel-build fetch --depth=1 origin "$REVISION"
-          git -C /opt/sun-panel-build checkout --force "$REVISION"
-          docker build -f /opt/sun-panel-build/Dockerfile.pve \
-            -t sun-panel-pve:latest /opt/sun-panel-build
+          docker build -f Dockerfile.pve -t sun-panel-pve:latest .
           docker compose -f /opt/sun-panel/docker-compose.yml up -d
-          REMOTE
