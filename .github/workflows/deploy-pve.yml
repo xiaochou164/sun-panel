@@ -1,0 +1,47 @@
+name: Deploy to pve1-debian
+
+on:
+  push:
+    branches:
+      - master
+      - codex/cloudflare-deploy
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pve1-debian-deploy
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Configure SSH
+        env:
+          DEPLOY_KEY: ${{ secrets.SERVER_SSH_KEY }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/pve1_deploy
+          chmod 600 ~/.ssh/pve1_deploy
+          ssh-keyscan -H pve1-debian.230101.xyz >> ~/.ssh/known_hosts
+
+      - name: Build and restart full-stack image
+        env:
+          REPOSITORY: ${{ github.repository }}
+          REVISION: ${{ github.sha }}
+        run: |
+          ssh -i ~/.ssh/pve1_deploy root@pve1-debian.230101.xyz \
+            "REPOSITORY='$REPOSITORY' REVISION='$REVISION' bash -s" <<'REMOTE'
+          set -euo pipefail
+          if [ ! -d /opt/sun-panel-build/.git ]; then
+            rm -rf /opt/sun-panel-build
+            git clone "https://github.com/${REPOSITORY}.git" /opt/sun-panel-build
+          fi
+          git -C /opt/sun-panel-build fetch --depth=1 origin "$REVISION"
+          git -C /opt/sun-panel-build checkout --force "$REVISION"
+          docker build -f /opt/sun-panel-build/Dockerfile.pve \
+            -t sun-panel-pve:latest /opt/sun-panel-build
+          docker compose -f /opt/sun-panel/docker-compose.yml up -d
+          REMOTE
