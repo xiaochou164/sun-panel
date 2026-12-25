@@ -125,6 +125,9 @@ func CreateDatabase(driver string, db *gorm.DB) error {
 		&models.ModuleConfig{},
 		&models.UserAuth{},
 		&models.SsoConfig{},
+		&models.BookmarkFolder{},
+		&models.Bookmark{},
+		&models.BookmarkTag{},
 	)
 
 	return err

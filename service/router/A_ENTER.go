@@ -3,6 +3,7 @@ package router
 import (
 	"sun-panel/global"
 	// "sun-panel/router/admin"
+	"sun-panel/router/bookmark"
 	"sun-panel/router/openness"
 	"sun-panel/router/panel"
 	"sun-panel/router/system"
@@ -20,6 +21,7 @@ func InitRouters(addr string) error {
 	system.Init(routerGroup)
 	panel.Init(routerGroup)
 	openness.Init(routerGroup)
+	bookmark.Init(routerGroup)
 
 	// MCP Streamable HTTP 端点（/mcp，需 OpenAPI Key 鉴权）
 	InitMcpRouter(router)
