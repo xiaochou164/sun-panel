@@ -25,14 +25,14 @@ jobs:
           install -d -m 700 ~/.ssh
           printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/pve1_deploy
           chmod 600 ~/.ssh/pve1_deploy
-          ssh-keyscan -H pve1-debian.230101.xyz >> ~/.ssh/known_hosts
+          ssh-keyscan -H pve1-debian.230101.xyz >> ~/.ssh/known_hosts 2>/dev/null || true
 
       - name: Build and restart full-stack image
         env:
           REPOSITORY: ${{ github.repository }}
           REVISION: ${{ github.sha }}
         run: |
-          ssh -i ~/.ssh/pve1_deploy root@pve1-debian.230101.xyz \
+          ssh -o StrictHostKeyChecking=no -o ConnectTimeout=30 -i ~/.ssh/pve1_deploy root@pve1-debian.230101.xyz \
             "REPOSITORY='$REPOSITORY' REVISION='$REVISION' bash -s" <<'REMOTE'
           set -euo pipefail
           if [ ! -d /opt/sun-panel-build/.git ]; then
