@@ -16,20 +16,59 @@ import (
 // Init registers the small compatibility surface consumed by the web client.
 func Init(api *gin.RouterGroup) {
 	api.GET("/setup/status", setupStatus)
+	// These read-only calls are also made in public mode by the landing page.
+	// Return an empty successful result when no token is present instead of a
+	// generic "network error" toast; authenticated requests are user-scoped.
+	api.GET("/bookmarks", list)
+	api.GET("/bookmarks/tags", tags)
+	api.GET("/bookmark-folders", folders)
 	auth := api.Group("", middleware.LoginInterceptor)
-	auth.GET("/bookmarks", list)
-	auth.GET("/bookmarks/tags", tags)
-	auth.GET("/bookmark-folders", folders)
 	auth.POST("/bookmarks/import", importBookmarks)
 }
 
 func user(c *gin.Context) (models.User, bool) {
 	v, ok := c.Get("userInfo")
 	if !ok {
+		// Public-mode GET requests are not wrapped by LoginInterceptor. Resolve
+		// the token header used by the frontend (or its Bearer equivalent).
+		token := c.GetHeader("token")
+		if token == "" {
+			auth := strings.TrimSpace(c.GetHeader("Authorization"))
+			if strings.HasPrefix(strings.ToLower(auth), "bearer ") {
+				token = strings.TrimSpace(auth[7:])
+			}
+		}
+		if internal, found := global.CUserToken.Get(token); found && internal != "" {
+			var row struct {
+				ID       uint
+				Username string
+			}
+			if global.Db.Table("user").Select("id, username").Where("token = ?", internal).Scan(&row).Error == nil && row.ID != 0 {
+				return models.User{BaseModel: models.BaseModel{ID: row.ID}, Username: row.Username}, true
+			}
+		}
 		return models.User{}, false
 	}
 	u, ok := v.(models.User)
-	return u, ok && u.ID != 0
+	if !ok {
+		return models.User{}, false
+	}
+	// User embeds two legacy ID fields; the login response can populate the
+	// embedded gorm ID while the visible User.ID remains zero. Resolve it by
+	// username so bookmark ownership is still correctly scoped.
+	if u.ID == 0 {
+		var row struct{ ID uint }
+		if u.Username != "" {
+			_ = global.Db.Table("user").Select("id").Where("username = ?", u.Username).Scan(&row).Error
+		}
+		if row.ID == 0 {
+			if internal, found := global.CUserToken.Get(c.GetHeader("token")); found && internal != "" {
+				_ = global.Db.Table("user").Select("id").Where("token = ?", internal).Scan(&row).Error
+			}
+		}
+		u.ID = row.ID
+	}
+	return u, u.ID != 0
 }
 func setupStatus(c *gin.Context) {
 	var count int64
@@ -38,9 +77,16 @@ func setupStatus(c *gin.Context) {
 	}
 	apiReturn.SuccessData(c, gin.H{"needsSetup": count == 0, "allowRegistration": false})
 }
+func noBookmarkCache(c *gin.Context) {
+	c.Header("Cache-Control", "no-store, no-cache, must-revalidate, private")
+	c.Header("Pragma", "no-cache")
+}
+
 func list(c *gin.Context) {
+	noBookmarkCache(c)
 	u, ok := user(c)
 	if !ok {
+		apiReturn.SuccessData(c, gin.H{"list": []gin.H{}, "count": 0, "limit": 100, "offset": 0})
 		return
 	}
 	db := global.Db.Model(&models.Bookmark{}).Where("user_id = ? AND deleted_at IS NULL", u.ID)
@@ -98,8 +144,10 @@ func bookmarkJSON(row models.Bookmark) gin.H {
 	return gin.H{"id": row.ID, "userId": row.UserID, "folderId": row.FolderID, "title": row.Title, "url": row.URL, "description": row.Description, "note": row.Note, "favicon": row.Favicon, "icon": icon, "sort": row.Sort, "isFavorite": row.IsFavorite != 0, "tags": ts, "createTime": row.CreatedAt, "updateTime": row.UpdatedAt}
 }
 func tags(c *gin.Context) {
+	noBookmarkCache(c)
 	u, ok := user(c)
 	if !ok {
+		apiReturn.SuccessData(c, gin.H{"list": []gin.H{}, "count": 0})
 		return
 	}
 	var rows []struct {
@@ -118,8 +166,10 @@ func tags(c *gin.Context) {
 	apiReturn.SuccessData(c, gin.H{"list": out, "count": len(out)})
 }
 func folders(c *gin.Context) {
+	noBookmarkCache(c)
 	u, ok := user(c)
 	if !ok {
+		apiReturn.SuccessData(c, gin.H{"list": []models.BookmarkFolder{}, "count": 0})
 		return
 	}
 	var rows []models.BookmarkFolder
@@ -140,11 +190,13 @@ type importPayload struct {
 		Favicon     string   `json:"favicon"`
 		Tags        []string `json:"tags"`
 		FolderID    *uint    `json:"folderId"`
+		FolderName  string   `json:"folderName"`
 	} `json:"bookmarks"`
 	Items []struct {
-		Title string   `json:"title"`
-		URL   string   `json:"url"`
-		Tags  []string `json:"tags"`
+		Title      string   `json:"title"`
+		URL        string   `json:"url"`
+		Tags       []string `json:"tags"`
+		FolderName string   `json:"folderName"`
 	} `json:"items"`
 	Folders []struct {
 		Name        string `json:"name"`
@@ -176,7 +228,8 @@ func importBookmarks(c *gin.Context) {
 				Favicon     string   `json:"favicon"`
 				Tags        []string `json:"tags"`
 				FolderID    *uint    `json:"folderId"`
-			}{Title: item.Title, URL: item.URL, Tags: item.Tags})
+				FolderName  string   `json:"folderName"`
+			}{Title: item.Title, URL: item.URL, Tags: item.Tags, FolderName: item.FolderName})
 		}
 	}
 	db := global.Db
@@ -211,7 +264,7 @@ func importBookmarks(c *gin.Context) {
 		}
 		folderID := e.FolderID
 		if folderID == nil {
-			if id, found := folderIDs[strings.TrimSpace(title)]; found {
+			if id, found := folderIDs[strings.TrimSpace(e.FolderName)]; found {
 				folderID = &id
 			}
 		}
