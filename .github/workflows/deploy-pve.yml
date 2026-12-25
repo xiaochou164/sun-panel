@@ -25,3 +25,4 @@ jobs:
         run: |
           docker build -f Dockerfile.pve -t sun-panel-pve:latest .
           docker compose -f /opt/sun-panel/docker-compose.yml up -d
+          # Data remains in the persistent /opt/sun-panel/conf volume.
