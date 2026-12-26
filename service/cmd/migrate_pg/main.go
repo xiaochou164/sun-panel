@@ -45,6 +45,12 @@ func main() {
 }
 
 func copyTable(src, dst *gorm.DB, table string) error {
+	targetTable := table
+	// Older SQLite builds used the singular table name while the current
+	// model is migrated as plural by GORM.
+	if table == "file" {
+		targetTable = "files"
+	}
 	var cols []struct { Name string `gorm:"column:name"`; Type string `gorm:"column:type"` }
 	if err := src.Raw("PRAGMA table_info(" + quote(table) + ")").Scan(&cols).Error; err != nil { return err }
 	if len(cols) == 0 { return nil }
@@ -55,7 +61,7 @@ func copyTable(src, dst *gorm.DB, table string) error {
 	defer rows.Close()
 	placeholders := make([]string, len(cols)); names := make([]string, len(cols))
 	for i, c := range cols { names[i] = quote(c.Name); placeholders[i] = fmt.Sprintf("$%d", i+1) }
-	stmt := "INSERT INTO " + quote(table) + " (" + strings.Join(names, ",") + ") VALUES (" + strings.Join(placeholders, ",") + ") ON CONFLICT DO NOTHING"
+	stmt := "INSERT INTO " + quote(targetTable) + " (" + strings.Join(names, ",") + ") VALUES (" + strings.Join(placeholders, ",") + ") ON CONFLICT DO NOTHING"
 	count := 0
 	for rows.Next() {
 		values := make([]any, len(cols)); targets := make([]any, len(cols))
