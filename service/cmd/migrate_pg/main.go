@@ -14,6 +14,17 @@ import (
 	"sun-panel/initialize/database"
 )
 
+var legacyTableNames = map[string]string{
+	"file":            "files",
+	"item_icon":       "item_icons",
+	"item_icon_group": "item_icon_groups",
+	"module_config":   "module_configs",
+	"system_setting":  "system_settings",
+	"user_auth":       "user_auths",
+	"user_config":     "user_configs",
+	"sso_config":      "sso_configs",
+}
+
 func env(name, fallback string) string {
 	if value := os.Getenv(name); value != "" {
 		return value
@@ -48,8 +59,10 @@ func copyTable(src, dst *gorm.DB, table string) error {
 	targetTable := table
 	// Older SQLite builds used the singular table name while the current
 	// model is migrated as plural by GORM.
+	if mapped, ok := legacyTableNames[table]; ok {
+		targetTable = mapped
+	}
 	if table == "file" {
-		targetTable = "files"
 		// A legacy SQLite database stored upload methods as strings (for
 		// example "r2"), while the original model declared an integer.
 		// Normalize the PostgreSQL column before copying those rows.
