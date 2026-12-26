@@ -23,6 +23,7 @@ var legacyTableNames = map[string]string{
 	"user_auth":       "user_auths",
 	"user_config":     "user_configs",
 	"sso_config":      "sso_configs",
+	"user":            "users",
 }
 
 func env(name, fallback string) string {
