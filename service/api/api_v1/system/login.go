@@ -108,6 +108,12 @@ func (l LoginApi) Login(c *gin.Context) {
 func (l *LoginApi) Logout(c *gin.Context) {
 	// userInfo, _ := base.GetCurrentUserInfo(c)
 	cToken := c.GetHeader("token")
+	if cToken == "" {
+		auth := c.GetHeader("Authorization")
+		if strings.HasPrefix(auth, "Bearer ") {
+			cToken = strings.TrimSpace(strings.TrimPrefix(auth, "Bearer "))
+		}
+	}
 	global.CUserToken.Delete(cToken)
 	apiReturn.Success(c)
 }

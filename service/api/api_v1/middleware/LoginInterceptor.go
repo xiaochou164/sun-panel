@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"strings"
 	"sun-panel/api/api_v1/common/apiReturn"
 	"sun-panel/global"
 	"sun-panel/models"
@@ -15,6 +16,12 @@ func LoginInterceptor(c *gin.Context) {
 
 	// 获得token
 	cToken := c.GetHeader("token")
+	if cToken == "" {
+		auth := c.GetHeader("Authorization")
+		if strings.HasPrefix(auth, "Bearer ") {
+			cToken = strings.TrimSpace(strings.TrimPrefix(auth, "Bearer "))
+		}
+	}
 
 	// 没有token信息视为未登录
 	if cToken == "" {
