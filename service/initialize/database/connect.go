@@ -84,7 +84,7 @@ func (d *PostgresConfig) Connect() (db *gorm.DB, err error) {
 	if sslMode == "" {
 		sslMode = "disable"
 	}
-	dsn := "host=" + d.Host + " user=" + d.Username + " password=" + d.Password + " dbname=" + d.Database + " port=" + d.Port + " sslmode=" + sslMode + " TimeZone=Local"
+	dsn := "host=" + d.Host + " user=" + d.Username + " password=" + d.Password + " dbname=" + d.Database + " port=" + d.Port + " sslmode=" + sslMode + " TimeZone=UTC"
 	db, err = gorm.Open(postgres.Open(dsn), &gorm.Config{
 		Logger: GetLogger(),
 		NamingStrategy: schema.NamingStrategy{SingularTable: true},

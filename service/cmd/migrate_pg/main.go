@@ -16,15 +16,21 @@ import (
 )
 
 var legacyTableNames = map[string]string{
-	"file":            "files",
-	"item_icon":       "item_icons",
-	"item_icon_group": "item_icon_groups",
-	"module_config":   "module_configs",
-	"system_setting":  "system_settings",
-	"user_auth":       "user_auths",
-	"user_config":     "user_configs",
-	"sso_config":      "sso_configs",
-	"user":            "users",
+	"file":            "file",
+	"item_icon":       "item_icon",
+	"item_icon_group": "item_icon_group",
+	"module_config":   "module_config",
+	"system_setting":  "system_setting",
+	"user_auth":       "user_auth",
+	"user_config":     "user_config",
+	"sso_config":      "sso_config",
+	"user":            "user",
+}
+
+var pluralTables = map[string]string{
+	"files": "file", "item_icons": "item_icon", "item_icon_groups": "item_icon_group",
+	"module_configs": "module_config", "system_settings": "system_setting",
+	"user_auths": "user_auth", "user_configs": "user_config", "sso_configs": "sso_config", "users": "user",
 }
 
 func env(name, fallback string) string {
@@ -48,6 +54,14 @@ func main() {
 	dst, err := gorm.Open(postgres.Open(fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=%s", pg.Host, pg.Port, pg.Username, pg.Password, pg.Database, pg.SSLMode)), &gorm.Config{})
 	if err != nil { log.Fatalf("open postgres: %v", err) }
 	if err = database.CreateDatabase(database.POSTGRES, dst); err != nil { log.Fatalf("create postgres schema: %v", err) }
+	for plural, singular := range pluralTables {
+		var pluralExists, singularExists bool
+		dst.Raw("SELECT to_regclass(?) IS NOT NULL", plural).Scan(&pluralExists)
+		dst.Raw("SELECT to_regclass(?) IS NOT NULL", singular).Scan(&singularExists)
+		if pluralExists && !singularExists {
+			if err := dst.Exec("ALTER TABLE " + quote(plural) + " RENAME TO " + quote(singular)).Error; err != nil { log.Fatalf("rename %s: %v", plural, err) }
+		}
+	}
 
 	var tables []string
 	if err = src.Raw("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").Scan(&tables).Error; err != nil { log.Fatal(err) }
@@ -69,8 +83,7 @@ func copyTable(src, dst *gorm.DB, table string) error {
 	if table == "file" {
 		// A legacy SQLite database stored upload methods as strings (for
 		// example "r2"), while the original model declared an integer.
-		// Normalize the PostgreSQL column before copying those rows.
-		if err := dst.Exec(`ALTER TABLE "files" ALTER COLUMN "method" TYPE text USING "method"::text`).Error; err != nil {
+		if err := dst.Exec(`ALTER TABLE "file" ALTER COLUMN "method" TYPE text USING "method"::text`).Error; err != nil {
 			return err
 		}
 	}
