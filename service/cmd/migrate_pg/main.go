@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"sort"
 	"strings"
 
 	"gorm.io/driver/postgres"
@@ -50,6 +51,8 @@ func main() {
 
 	var tables []string
 	if err = src.Raw("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").Scan(&tables).Error; err != nil { log.Fatal(err) }
+	priority := map[string]int{"user": 0, "user_config": 1, "user_auth": 1, "item_icon_group": 2, "item_icon": 3, "file": 4}
+	sort.SliceStable(tables, func(i, j int) bool { return priority[tables[i]] < priority[tables[j]] })
 	for _, table := range tables {
 		if err := copyTable(src, dst, table); err != nil { log.Fatalf("copy %s: %v", table, err) }
 	}
