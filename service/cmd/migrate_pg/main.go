@@ -112,7 +112,13 @@ func copyTable(src, dst *gorm.DB, table string) error {
 	defer rows.Close()
 	placeholders := make([]string, len(selected))
 	for i := range selected { placeholders[i] = fmt.Sprintf("$%d", i+1) }
-	stmt := "INSERT INTO " + quote(targetTable) + " (" + strings.Join(selectedNames, ",") + ") VALUES (" + strings.Join(placeholders, ",") + ") ON CONFLICT DO NOTHING"
+	updates := make([]string, 0, len(selectedNames))
+	for _, name := range selectedNames {
+		if name != `"id"` { updates = append(updates, name+"=EXCLUDED."+name) }
+	}
+	conflict := " ON CONFLICT DO NOTHING"
+	if len(updates) > 0 { conflict = " ON CONFLICT DO UPDATE SET " + strings.Join(updates, ",") }
+	stmt := "INSERT INTO " + quote(targetTable) + " (" + strings.Join(selectedNames, ",") + ") VALUES (" + strings.Join(placeholders, ",") + ")" + conflict
 	count := 0
 	for rows.Next() {
 		values := make([]any, len(cols)); targets := make([]any, len(cols))
