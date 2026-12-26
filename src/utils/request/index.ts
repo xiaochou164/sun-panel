@@ -95,7 +95,7 @@ function http<T = any>(
   headers.token = authStore.token
   headers.lang = appStore.language
   if (method === 'GET')
-    return request.get(url, { params, signal, onDownloadProgress }).then(successHandler, failHandler)
+    return request.get(url, { params, headers, signal, onDownloadProgress }).then(successHandler, failHandler)
   if (method === 'PATCH')
     return request.patch(url, params, { headers, signal, onDownloadProgress }).then(successHandler, failHandler)
   if (method === 'PUT')

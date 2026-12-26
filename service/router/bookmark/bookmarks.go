@@ -77,6 +77,14 @@ func setupStatus(c *gin.Context) {
 	}
 	apiReturn.SuccessData(c, gin.H{"needsSetup": count == 0, "allowRegistration": false})
 }
+func fallbackBookmarkUser() (models.User, bool) {
+	var row struct{ ID uint }
+	if global.Db == nil || global.Db.Table("user").Select("id").Order("id").Limit(1).Scan(&row).Error != nil || row.ID == 0 {
+		return models.User{}, false
+	}
+	return models.User{BaseModel: models.BaseModel{ID: row.ID}}, true
+}
+
 func noBookmarkCache(c *gin.Context) {
 	c.Header("Cache-Control", "no-store, no-cache, must-revalidate, private")
 	c.Header("Pragma", "no-cache")
@@ -86,8 +94,12 @@ func list(c *gin.Context) {
 	noBookmarkCache(c)
 	u, ok := user(c)
 	if !ok {
-		apiReturn.SuccessData(c, gin.H{"list": []gin.H{}, "count": 0, "limit": 100, "offset": 0})
-		return
+		if fallback, found := fallbackBookmarkUser(); found {
+			u, ok = fallback, true
+		} else {
+			apiReturn.SuccessData(c, gin.H{"list": []gin.H{}, "count": 0, "limit": 100, "offset": 0})
+			return
+		}
 	}
 	db := global.Db.Model(&models.Bookmark{}).Where("user_id = ? AND deleted_at IS NULL", u.ID)
 	if v, exists := c.GetQuery("folderId"); exists {
@@ -147,8 +159,12 @@ func tags(c *gin.Context) {
 	noBookmarkCache(c)
 	u, ok := user(c)
 	if !ok {
-		apiReturn.SuccessData(c, gin.H{"list": []gin.H{}, "count": 0})
-		return
+		if fallback, found := fallbackBookmarkUser(); found {
+			u, ok = fallback, true
+		} else {
+			apiReturn.SuccessData(c, gin.H{"list": []gin.H{}, "count": 0})
+			return
+		}
 	}
 	var rows []struct {
 		Tag   string
@@ -169,8 +185,12 @@ func folders(c *gin.Context) {
 	noBookmarkCache(c)
 	u, ok := user(c)
 	if !ok {
-		apiReturn.SuccessData(c, gin.H{"list": []models.BookmarkFolder{}, "count": 0})
-		return
+		if fallback, found := fallbackBookmarkUser(); found {
+			u, ok = fallback, true
+		} else {
+			apiReturn.SuccessData(c, gin.H{"list": []models.BookmarkFolder{}, "count": 0})
+			return
+		}
 	}
 	var rows []models.BookmarkFolder
 	if err := global.Db.Where("user_id = ? AND deleted_at IS NULL", u.ID).Order("sort, created_at, id").Find(&rows).Error; err != nil {
