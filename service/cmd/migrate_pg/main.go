@@ -117,7 +117,11 @@ func copyTable(src, dst *gorm.DB, table string) error {
 		if name != `"id"` { updates = append(updates, name+"=EXCLUDED."+name) }
 	}
 	conflict := " ON CONFLICT DO NOTHING"
-	if len(updates) > 0 { conflict = " ON CONFLICT DO UPDATE SET " + strings.Join(updates, ",") }
+	if len(updates) > 0 {
+		if containsID := len(selectedNames) > 0 && selectedNames[0] == `"id"`; containsID {
+			conflict = " ON CONFLICT (\"id\") DO UPDATE SET " + strings.Join(updates, ",")
+		}
+	}
 	stmt := "INSERT INTO " + quote(targetTable) + " (" + strings.Join(selectedNames, ",") + ") VALUES (" + strings.Join(placeholders, ",") + ")" + conflict
 	count := 0
 	for rows.Next() {
