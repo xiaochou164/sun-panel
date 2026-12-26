@@ -50,6 +50,12 @@ func copyTable(src, dst *gorm.DB, table string) error {
 	// model is migrated as plural by GORM.
 	if table == "file" {
 		targetTable = "files"
+		// A legacy SQLite database stored upload methods as strings (for
+		// example "r2"), while the original model declared an integer.
+		// Normalize the PostgreSQL column before copying those rows.
+		if err := dst.Exec(`ALTER TABLE "files" ALTER COLUMN "method" TYPE text USING "method"::text`).Error; err != nil {
+			return err
+		}
 	}
 	var cols []struct { Name string `gorm:"column:name"`; Type string `gorm:"column:type"` }
 	if err := src.Raw("PRAGMA table_info(" + quote(table) + ")").Scan(&cols).Error; err != nil { return err }

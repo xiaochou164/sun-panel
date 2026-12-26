@@ -5,7 +5,7 @@ type File struct {
 	Src      string `json:"src"`
 	UserId   uint   `json:"userId"`
 	FileName string `json:"fileName" gorm:"varchar(255)"` // 文件名
-	Method   int    `gorm:"int(5)" json:"method"`         // 上传方式
+	Method   string `gorm:"varchar(20)" json:"method"`    // 上传方式
 	Ext      string `gorm:"varchar(255)" json:"ext"`      // 扩展名
 	FileType string `gorm:"varchar(100)" json:"fileType"` // MIME 类型
 }
