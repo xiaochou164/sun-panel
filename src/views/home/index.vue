@@ -290,9 +290,12 @@ async function loadBookmarkTags() {
 
 async function loadWebpageBookmarks(fallbackGroups: ItemGroup[]) {
   try {
+    // Use direct same-origin reads here so public and logged-in visits both
+    // receive the compatibility API payload (the request wrapper may race
+    // auth initialization on the first page load).
     const [folderResponse, bookmarkResponse] = await Promise.all([
-      listBookmarkFolders<Common.ListResponse<Bookmark.Folder[]>>(),
-      listBookmarks<Common.ListResponse<Bookmark.Info[]>>({ limit: 200 }),
+      fetch('/api/bookmark-folders?limit=200', { cache: 'no-store' }).then(response => response.json()),
+      fetch('/api/bookmarks?limit=200', { cache: 'no-store' }).then(response => response.json()),
     ])
     if (folderResponse.code !== 0 || bookmarkResponse.code !== 0)
       return
@@ -1188,6 +1191,9 @@ html {
   position: relative;
   display: flex;
   flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   margin: 0 auto;
   padding: 0 max(20px, calc((100% - var(--sp-content-max, 1300px)) / 2 + var(--sp-content-pad, 50px)));
   padding-left: var(--sp-content-pad, 50px);
@@ -1762,21 +1768,38 @@ html {
     padding-right: 16px;
   }
 
-  .sp-topbar {
-    grid-template-columns: auto auto;
+  /* Stack controls instead of letting the mode switcher and tool bar
+     compete for a narrow first row. The tool bar can also wrap when
+     optional controls (network, account, settings) are enabled. */
+  .sp-topbar,
+  .sp-topbar.without-search {
+    grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
-      'switcher tools'
-      'search search';
-    row-gap: 10px;
+      'switcher'
+      'tools'
+      'search';
+    row-gap: 8px;
   }
 
   .sp-mode-switcher {
     grid-area: switcher;
+    width: 100%;
+  }
+
+  .sp-mode-btn {
+    min-width: 0;
+    flex: 1 1 0;
+    justify-content: center;
+    padding-left: 6px;
+    padding-right: 6px;
   }
 
   .sp-tools {
     grid-area: tools;
-    justify-self: end;
+    justify-self: stretch;
+    max-width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
   }
 
   .sp-search-wrap {
@@ -1785,14 +1808,62 @@ html {
   }
 
   .sp-hero {
+    flex-wrap: wrap;
     margin: 28px 0 24px;
   }
 
+  .sp-hero-brand {
+    min-width: 0;
+    max-width: 100%;
+  }
+
   .sp-hero-title {
+    max-width: 100%;
+    overflow: hidden;
     font-size: 22px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sp-hero :deep(.clock) {
+    max-width: 100%;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .sp-group-toggle {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .sp-group-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sp-group-actions {
+    flex-shrink: 0;
+    opacity: 1;
   }
 
   .sp-rail {
+    display: none;
+  }
+}
+
+@media (max-width: 420px) {
+  .sp-tools {
+    gap: 0;
+  }
+
+  .sp-starter-user {
+    width: 30px;
+    padding: 0;
+  }
+
+  .sp-starter-user span {
     display: none;
   }
 }
