@@ -294,8 +294,8 @@ async function loadWebpageBookmarks(fallbackGroups: ItemGroup[]) {
     // receive the compatibility API payload (the request wrapper may race
     // auth initialization on the first page load).
     const [folderResponse, bookmarkResponse] = await Promise.all([
-      fetch('/api/bookmark-folders?limit=200', { cache: 'no-store' }).then(response => response.json()),
-      fetch('/api/bookmarks?limit=200', { cache: 'no-store' }).then(response => response.json()),
+      fetch(`/api/bookmark-folders?limit=200&_=${Date.now()}`, { cache: 'no-store' }).then(response => response.json()),
+      fetch(`/api/bookmarks?limit=200&_=${Date.now()}`, { cache: 'no-store' }).then(response => response.json()),
     ])
     if (folderResponse.code !== 0 || bookmarkResponse.code !== 0)
       return
