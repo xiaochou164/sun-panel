@@ -7,7 +7,7 @@ import (
 // UserAuth 用户授权/SSO绑定表
 type UserAuth struct {
 	BaseModel
-	UserId      uint      `gorm:"index;type:int(11)" json:"userId"`
+	UserId      uint      `gorm:"index;type:integer" json:"userId"`
 	Provider    string    `gorm:"index;type:varchar(50)" json:"provider"` // e.g. "google", "github", "saml"
 	ProviderUid string    `gorm:"index;type:varchar(255)" json:"providerUid"`
 	CreatedAt   time.Time `json:"createdAt"`

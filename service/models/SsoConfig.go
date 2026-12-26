@@ -4,7 +4,7 @@ package models
 type SsoConfig struct {
 	BaseModel
 	Provider     string `gorm:"uniqueIndex;type:varchar(50)" json:"provider" validate:"required"` // e.g. "github", "google", "oidc", "saml"
-	Enabled      int    `gorm:"type:tinyint(1);default:0" json:"enabled"`                         // 1.启用 0.停用
+	Enabled      int    `gorm:"type:integer;default:0" json:"enabled"`                         // 1.启用 0.停用
 	Name         string `gorm:"type:varchar(50)" json:"name"`                                     // Display name
 	ClientId     string `gorm:"type:varchar(255)" json:"clientId"`
 	ClientSecret string `gorm:"type:varchar(255)" json:"clientSecret"`
