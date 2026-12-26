@@ -1,0 +1,70 @@
+package main
+
+import (
+	"database/sql"
+	"fmt"
+	"log"
+	"os"
+	"strings"
+
+	"gorm.io/driver/postgres"
+	"gorm.io/driver/sqlite"
+	"gorm.io/gorm"
+
+	"sun-panel/initialize/database"
+)
+
+func env(name, fallback string) string {
+	if value := os.Getenv(name); value != "" {
+		return value
+	}
+	return fallback
+}
+
+func quote(name string) string { return `"` + strings.ReplaceAll(name, `"`, `""`) + `"` }
+
+func main() {
+	sqlitePath := env("SQLITE_PATH", "/app/database/database.db")
+	pg := &database.PostgresConfig{
+		Host: env("PGHOST", "127.0.0.1"), Port: env("PGPORT", "5432"),
+		Username: env("PGUSER", "postgres"), Password: os.Getenv("PGPASSWORD"),
+		Database: env("PGDATABASE", "sunpanel"), SSLMode: env("PGSSLMODE", "disable"),
+	}
+	src, err := gorm.Open(sqlite.Open(sqlitePath), &gorm.Config{})
+	if err != nil { log.Fatalf("open sqlite: %v", err) }
+	dst, err := gorm.Open(postgres.Open(fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=%s", pg.Host, pg.Port, pg.Username, pg.Password, pg.Database, pg.SSLMode)), &gorm.Config{})
+	if err != nil { log.Fatalf("open postgres: %v", err) }
+	if err = database.CreateDatabase(database.POSTGRES, dst); err != nil { log.Fatalf("create postgres schema: %v", err) }
+
+	var tables []string
+	if err = src.Raw("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").Scan(&tables).Error; err != nil { log.Fatal(err) }
+	for _, table := range tables {
+		if err := copyTable(src, dst, table); err != nil { log.Fatalf("copy %s: %v", table, err) }
+	}
+	log.Printf("migrated %d tables from %s to PostgreSQL %s/%s", len(tables), sqlitePath, pg.Host, pg.Database)
+}
+
+func copyTable(src, dst *gorm.DB, table string) error {
+	var cols []struct { Name string `gorm:"column:name"`; Type string `gorm:"column:type"` }
+	if err := src.Raw("PRAGMA table_info(" + quote(table) + ")").Scan(&cols).Error; err != nil { return err }
+	if len(cols) == 0 { return nil }
+	var rows *sql.Rows
+	var err error
+	rows, err = src.Raw("SELECT * FROM " + quote(table)).Rows()
+	if err != nil { return err }
+	defer rows.Close()
+	placeholders := make([]string, len(cols)); names := make([]string, len(cols))
+	for i, c := range cols { names[i] = quote(c.Name); placeholders[i] = fmt.Sprintf("$%d", i+1) }
+	stmt := "INSERT INTO " + quote(table) + " (" + strings.Join(names, ",") + ") VALUES (" + strings.Join(placeholders, ",") + ") ON CONFLICT DO NOTHING"
+	count := 0
+	for rows.Next() {
+		values := make([]any, len(cols)); targets := make([]any, len(cols))
+		for i := range values { targets[i] = &values[i] }
+		if err := rows.Scan(targets...); err != nil { return err }
+		if err := dst.Exec(stmt, values...).Error; err != nil { return fmt.Errorf("row %d: %w", count, err) }
+		count++
+	}
+	if err := rows.Err(); err != nil { return err }
+	log.Printf("%s: %d rows", table, count)
+	return nil
+}

@@ -10,6 +10,8 @@ import (
 
 	"gorm.io/driver/mysql"
 	_ "gorm.io/driver/mysql"
+	"gorm.io/driver/postgres"
+	_ "gorm.io/driver/postgres"
 	"gorm.io/driver/sqlite"
 	_ "gorm.io/driver/sqlite"
 	"gorm.io/gorm"
@@ -19,6 +21,7 @@ import (
 
 const (
 	MYSQL  = "mysql"
+	POSTGRES = "postgres"
 	SQLITE = "sqlite"
 )
 
@@ -37,6 +40,16 @@ type MySQLConfig struct {
 
 type SQLiteConfig struct {
 	Filename string
+}
+
+type PostgresConfig struct {
+	Username    string
+	Password    string
+	Host        string
+	Port        string
+	Database    string
+	SSLMode     string
+	WaitTimeout int
 }
 
 func DbInit(dbClient DbClient) (db *gorm.DB, dbErr error) {
@@ -63,6 +76,29 @@ func (d *MySQLConfig) Connect() (db *gorm.DB, err error) {
 	sqlDb.SetMaxOpenConns(100) // SetMaxOpenConns 设置打开数据库连接的最大数量。
 	wait_timeout := d.WaitTimeout
 	sqlDb.SetConnMaxLifetime(time.Duration(wait_timeout * int(time.Second))) // SetConnMaxLifetime 设置了连接可复用的最大时间。
+	return
+}
+
+func (d *PostgresConfig) Connect() (db *gorm.DB, err error) {
+	sslMode := d.SSLMode
+	if sslMode == "" {
+		sslMode = "disable"
+	}
+	dsn := "host=" + d.Host + " user=" + d.Username + " password=" + d.Password + " dbname=" + d.Database + " port=" + d.Port + " sslmode=" + sslMode + " TimeZone=Local"
+	db, err = gorm.Open(postgres.Open(dsn), &gorm.Config{
+		Logger: GetLogger(),
+		NamingStrategy: schema.NamingStrategy{SingularTable: true},
+		DisableForeignKeyConstraintWhenMigrating: true,
+	})
+	if err != nil {
+		return
+	}
+	sqlDb, _ := db.DB()
+	sqlDb.SetMaxIdleConns(10)
+	sqlDb.SetMaxOpenConns(100)
+	if d.WaitTimeout > 0 {
+		sqlDb.SetConnMaxLifetime(time.Duration(d.WaitTimeout) * time.Second)
+	}
 	return
 }
 

@@ -107,6 +107,16 @@ func DatabaseConnect() {
 			Database:    global.Config.GetValueStringOrDefault("mysql", "db_name"),
 			WaitTimeout: global.Config.GetValueInt("mysql", "wait_timeout"),
 		}
+	} else if databaseDrive == database.POSTGRES {
+		dbClientInfo = &database.PostgresConfig{
+			Username:    global.Config.GetValueStringOrDefault("postgres", "username"),
+			Password:    global.Config.GetValueStringOrDefault("postgres", "password"),
+			Host:        global.Config.GetValueStringOrDefault("postgres", "host"),
+			Port:        global.Config.GetValueStringOrDefault("postgres", "port"),
+			Database:    global.Config.GetValueStringOrDefault("postgres", "db_name"),
+			SSLMode:     global.Config.GetValueStringOrDefault("postgres", "ssl_mode"),
+			WaitTimeout: global.Config.GetValueInt("postgres", "wait_timeout"),
+		}
 	} else {
 		dbClientInfo = &database.SQLiteConfig{
 			Filename: global.Config.GetValueStringOrDefault("sqlite", "file_path"),

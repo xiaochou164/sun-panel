@@ -15,13 +15,15 @@ RUN sed -i 's@dl-cdn.alpinelinux.org@mirrors.aliyun.com@g' /etc/apk/repositories
     && go install github.com/go-bindata/go-bindata/...@latest \
     && go install github.com/elazarl/go-bindata-assetfs/...@v1.0.1 \
     && go-bindata-assetfs -o=assets/bindata.go -pkg=assets assets/... \
-    && go build -o sun-panel --ldflags="-X sun-panel/global.RUNCODE=release -X sun-panel/global.ISDOCKER=docker" main.go
+    && go build -o sun-panel --ldflags="-X sun-panel/global.RUNCODE=release -X sun-panel/global.ISDOCKER=docker" main.go \
+    && go build -o migrate-pg ./cmd/migrate_pg
 
 FROM alpine:3.21
 RUN apk add --no-cache ca-certificates tzdata
 WORKDIR /app
 COPY --from=web /build/dist /app/web
 COPY --from=server /build/sun-panel /app/sun-panel
+COPY --from=server /build/migrate-pg /app/migrate-pg
 RUN chmod +x /app/sun-panel
 EXPOSE 3002
 CMD ["/app/sun-panel"]

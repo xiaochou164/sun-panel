@@ -17,6 +17,15 @@ func getDefaultConfig() map[string]map[string]string {
 		"sqlite": {
 			"file_path": "./database.db",
 		},
+		"postgres": {
+			"username":     "",
+			"password":     "",
+			"host":         "127.0.0.1",
+			"port":         "5432",
+			"db_name":      "sunpanel",
+			"ssl_mode":     "disable",
+			"wait_timeout": "3600",
+		},
 	}
 
 }
