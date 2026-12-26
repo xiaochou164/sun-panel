@@ -22,13 +22,13 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Create source artifact
-        run: tar --exclude=.git -czf sun-panel-source.tar.gz .
+        run: tar --exclude=.git -czf /tmp/sun-panel-source.tar.gz .
 
       - name: Upload source artifact
         uses: actions/upload-artifact@v4
         with:
           name: sun-panel-source-${{ github.sha }}
-          path: sun-panel-source.tar.gz
+          path: /tmp/sun-panel-source.tar.gz
           retention-days: 1
 
   deploy:
