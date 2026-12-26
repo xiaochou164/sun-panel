@@ -73,20 +73,37 @@ func copyTable(src, dst *gorm.DB, table string) error {
 	var cols []struct { Name string `gorm:"column:name"`; Type string `gorm:"column:type"` }
 	if err := src.Raw("PRAGMA table_info(" + quote(table) + ")").Scan(&cols).Error; err != nil { return err }
 	if len(cols) == 0 { return nil }
+	var targetColumns []struct{ Name string `gorm:"column:column_name"` }
+	if err := dst.Raw(`SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name=?`, targetTable).Scan(&targetColumns).Error; err != nil {
+		return err
+	}
+	allowed := make(map[string]bool, len(targetColumns))
+	for _, c := range targetColumns { allowed[c.Name] = true }
+	selected := make([]int, 0, len(cols))
+	selectedNames := make([]string, 0, len(cols))
+	for i, c := range cols {
+		if allowed[c.Name] {
+			selected = append(selected, i)
+			selectedNames = append(selectedNames, quote(c.Name))
+		}
+	}
+	if len(selected) == 0 { return nil }
 	var rows *sql.Rows
 	var err error
 	rows, err = src.Raw("SELECT * FROM " + quote(table)).Rows()
 	if err != nil { return err }
 	defer rows.Close()
-	placeholders := make([]string, len(cols)); names := make([]string, len(cols))
-	for i, c := range cols { names[i] = quote(c.Name); placeholders[i] = fmt.Sprintf("$%d", i+1) }
-	stmt := "INSERT INTO " + quote(targetTable) + " (" + strings.Join(names, ",") + ") VALUES (" + strings.Join(placeholders, ",") + ") ON CONFLICT DO NOTHING"
+	placeholders := make([]string, len(selected))
+	for i := range selected { placeholders[i] = fmt.Sprintf("$%d", i+1) }
+	stmt := "INSERT INTO " + quote(targetTable) + " (" + strings.Join(selectedNames, ",") + ") VALUES (" + strings.Join(placeholders, ",") + ") ON CONFLICT DO NOTHING"
 	count := 0
 	for rows.Next() {
 		values := make([]any, len(cols)); targets := make([]any, len(cols))
 		for i := range values { targets[i] = &values[i] }
 		if err := rows.Scan(targets...); err != nil { return err }
-		if err := dst.Exec(stmt, values...).Error; err != nil { return fmt.Errorf("row %d: %w", count, err) }
+		selectedValues := make([]any, len(selected))
+		for i, sourceIndex := range selected { selectedValues[i] = values[sourceIndex] }
+		if err := dst.Exec(stmt, selectedValues...).Error; err != nil { return fmt.Errorf("row %d: %w", count, err) }
 		count++
 	}
 	if err := rows.Err(); err != nil { return err }
