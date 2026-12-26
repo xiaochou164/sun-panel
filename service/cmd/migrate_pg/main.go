@@ -70,7 +70,19 @@ func main() {
 	for _, table := range tables {
 		if err := copyTable(src, dst, table); err != nil { log.Fatalf("copy %s: %v", table, err) }
 	}
+	resetPostgresSequences(dst, tables)
 	log.Printf("migrated %d tables from %s to PostgreSQL %s/%s", len(tables), sqlitePath, pg.Host, pg.Database)
+}
+
+func resetPostgresSequences(db *gorm.DB, tables []string) {
+	seen := map[string]bool{}
+	for _, source := range tables {
+		target := source
+		if mapped, ok := legacyTableNames[source]; ok { target = mapped }
+		if seen[target] { continue }
+		seen[target] = true
+		_ = db.Exec(`SELECT setval(pg_get_serial_sequence(?, 'id'), COALESCE(MAX(id), 1), true) FROM `+quote(target), target).Error
+	}
 }
 
 func copyTable(src, dst *gorm.DB, table string) error {
