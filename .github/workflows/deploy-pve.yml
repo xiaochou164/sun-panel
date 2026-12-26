@@ -18,8 +18,27 @@ jobs:
   deploy:
     runs-on: [self-hosted, linux, x64, pve1-debian]
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Checkout over IPv4
+        env:
+          REPOSITORY: ${{ github.repository }}
+          REVISION: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          rm -rf .git
+          git init .
+          git remote add origin "https://github.com/${REPOSITORY}.git"
+          GITHUB_IP="$(getent ahostsv4 github.com | awk 'NR==1 {print $1}')"
+          test -n "$GITHUB_IP"
+          for attempt in 1 2 3 4 5; do
+            if git -c http.version=HTTP/1.1 \
+              -c "http.curloptResolve=github.com:443:${GITHUB_IP}" \
+              fetch --depth=1 origin "$REVISION"; then
+              break
+            fi
+            [ "$attempt" -eq 5 ] && exit 1
+            sleep 5
+          done
+          git checkout --force FETCH_HEAD
 
       - name: Build and restart full-stack image
         run: |
