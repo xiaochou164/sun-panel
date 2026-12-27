@@ -4,7 +4,7 @@ import { NButton, NInput, NModal, NSelect, useMessage } from 'naive-ui'
 import IconEditor from './IconEditor.vue'
 import { saveBookmark, updateBookmark } from '@/api/bookmarks'
 import { edit, getSiteFavicon } from '@/api/panel/itemIcon'
-import { listBookmarkFolders, listBookmarks } from '@/api/bookmarks'
+import { fetchBookmarkMetadata, listBookmarkFolders, listBookmarks } from '@/api/bookmarks'
 import { getList as getGroupList } from '@/api/panel/itemIconGroup'
 import { getListByGroupId as getGroupItems } from '@/api/panel/itemIcon'
 import { LineIcon } from '@/components/common'
@@ -22,6 +22,7 @@ const emit = defineEmits<Emit>()
 const ms = useMessage()
 const submitLoading = ref(false)
 const getIconLoading = ref([false, false])
+const metadataLoading = ref(false)
 const itemIconGroupOptions = ref<{ label: string, value: number }[]>([])
 const activeTab = ref<'link' | 'icon' | 'note'>('link')
 const dupeWarning = ref('')
@@ -239,6 +240,34 @@ async function getIconByUrl(url: string, loadingIndex: number) {
   getIconLoading.value[loadingIndex] = false
 }
 
+async function fetchMetadata() {
+  const url = model.value.url?.trim()
+  if (!url)
+    return
+  metadataLoading.value = true
+  try {
+    const res = await fetchBookmarkMetadata<{ title: string, description: string, favicon: string }>(url)
+    if (res.code === 0 && res.data) {
+      if (!model.value.title?.trim() || model.value.title === url)
+        model.value.title = res.data.title || model.value.title
+      if (!model.value.description?.trim())
+        model.value.description = res.data.description || ''
+      if (res.data.favicon)
+        model.value.icon = { itemType: 2, src: res.data.favicon }
+      ms.success('网页信息已获取')
+    }
+    else {
+      ms.error(res.msg || '获取网页信息失败')
+    }
+  }
+  catch {
+    ms.error('获取网页信息失败')
+  }
+  finally {
+    metadataLoading.value = false
+  }
+}
+
 async function getGroupListOptions() {
   try {
     if (props.mode === 'webpage') {
@@ -350,6 +379,9 @@ watch(() => model.value.itemIconGroupId, () => {
           <label class="ed-label">{{ $t('iconItem.url') }} <span class="ed-req">*</span></label>
           <div class="ed-url-row">
             <NInput v-model:value="model.url" size="small" :maxlength="1000" placeholder="http(s):// 或 /path" />
+            <NButton size="small" :disabled="!model.url" :loading="metadataLoading" @click="fetchMetadata">
+              获取信息
+            </NButton>
             <NButton size="small" :disabled="!model.url" :loading="getIconLoading[0]" @click="getIconByUrl(model.url, 0)">
               {{ $t('iconItem.getIcon') }}
             </NButton>
@@ -464,6 +496,7 @@ watch(() => model.value.itemIconGroupId, () => {
 
 .ed-body {
   display: flex;
+  min-width: 0;
   flex-direction: column;
   gap: 12px;
 }
@@ -691,8 +724,54 @@ watch(() => model.value.itemIconGroupId, () => {
     grid-template-columns: 1fr;
   }
 
+  .ed-tabs {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  .ed-extra-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+
   .ed-extra-title {
-    width: 120px;
+    width: auto;
+  }
+}
+
+@media (max-width: 460px) {
+  .ed-url-row {
+    flex-wrap: wrap;
+  }
+
+  .ed-url-row > :first-child {
+    flex-basis: 100%;
+  }
+
+  .ed-url-row > :last-child {
+    margin-left: auto;
+  }
+
+  .ed-extra-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .ed-extra-title,
+  .ed-extra-url {
+    grid-column: 1;
+  }
+
+  .ed-extra-title {
+    grid-row: 1;
+  }
+
+  .ed-extra-url {
+    grid-row: 2;
+  }
+
+  .ed-extra-remove {
+    grid-column: 2;
+    grid-row: 1 / span 2;
   }
 }
 </style>

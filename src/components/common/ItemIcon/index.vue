@@ -7,6 +7,7 @@ interface Prop {
   itemIcon?: Panel.ItemIcon | null
   size?: number // 默认70
   forceBackground?: string // 强制背景色
+  fallbackUrl?: string
 }
 
 const props = withDefaults(defineProps<Prop>(), { size: 70 })
@@ -19,13 +20,36 @@ const iconExt = computed(() => {
   return props.itemIcon?.src?.split('.').pop()
 })
 const failedSrc = ref<string | null>(null)
+const fallbackSrc = ref<string | null>(null)
+const fallbackIconUrl = computed(() => {
+  if (!props.fallbackUrl)
+    return null
+  try {
+    return `${new URL(props.fallbackUrl).origin}/favicon.ico`
+  }
+  catch {
+    return null
+  }
+})
+const displaySrc = computed(() => fallbackSrc.value || props.itemIcon?.src || '')
 const imageFailed = computed(() => {
-  return props.itemIcon?.itemType === 2 && Boolean(props.itemIcon?.src) && failedSrc.value === props.itemIcon?.src
+  return props.itemIcon?.itemType === 2 && Boolean(props.itemIcon?.src) && failedSrc.value === props.itemIcon?.src && !fallbackSrc.value
 })
 watch(() => props.itemIcon?.src, () => {
   failedSrc.value = null
+  fallbackSrc.value = null
 })
 function handleImageError() {
+  if (fallbackSrc.value) {
+    fallbackSrc.value = null
+    if (props.itemIcon?.src)
+      failedSrc.value = props.itemIcon.src
+    return
+  }
+  if (fallbackIconUrl.value && !fallbackSrc.value) {
+    fallbackSrc.value = fallbackIconUrl.value
+    return
+  }
   if (props.itemIcon?.src)
     failedSrc.value = props.itemIcon.src
 }
@@ -47,10 +71,13 @@ function handleImageError() {
               <SvgIcon style="font-size: 35px;" icon="majesticons-applications" />
             </NAvatar>
           </template>
-          <div v-else-if="iconExt === 'svg'" :style="{ backgroundColor: (forceBackground ?? itemIcon?.backgroundColor) || defaultBackground, ...defaultStyle }" class="flex justify-center items-center">
-            <img :src="itemIcon?.src" class="w-[35px] h-[35px]" referrerpolicy="no-referrer" @error="handleImageError">
+          <div v-else-if="fallbackSrc" :style="{ backgroundColor: (forceBackground ?? itemIcon?.backgroundColor) || defaultBackground, ...defaultStyle }" class="flex justify-center items-center">
+            <img :src="fallbackSrc" class="w-[35px] h-[35px]" referrerpolicy="no-referrer" @error="handleImageError">
           </div>
-          <NImage v-else :style="{ backgroundColor: (forceBackground ?? itemIcon?.backgroundColor) || defaultBackground, ...defaultStyle }" :src="itemIcon?.src" :img-props="{ referrerpolicy: 'no-referrer' }" preview-disabled @error="handleImageError" />
+          <div v-else-if="iconExt === 'svg' && !fallbackSrc" :style="{ backgroundColor: (forceBackground ?? itemIcon?.backgroundColor) || defaultBackground, ...defaultStyle }" class="flex justify-center items-center">
+            <img :src="displaySrc" class="w-[35px] h-[35px]" referrerpolicy="no-referrer" @error="handleImageError">
+          </div>
+          <NImage v-else :style="{ backgroundColor: (forceBackground ?? itemIcon?.backgroundColor) || defaultBackground, ...defaultStyle }" :src="displaySrc" :img-props="{ referrerpolicy: 'no-referrer' }" preview-disabled @error="handleImageError" />
         </template>
 
         <template v-else-if="itemIcon?.itemType === 3">

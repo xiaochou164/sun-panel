@@ -31,7 +31,7 @@ function handleContext(event: MouseEvent, item: Panel.ItemInfo) {
     @contextmenu="handleContext($event, item)"
   >
     <div class="bookmark-row-icon">
-      <ItemIcon :item-icon="item.icon" :size="30" />
+      <ItemIcon :item-icon="item.icon" :fallback-url="item.url" :size="30" />
     </div>
 
     <div class="bookmark-row-main">
@@ -84,6 +84,7 @@ export default {
 <style scoped>
 .bookmark-row {
   display: flex;
+  min-width: 0;
   align-items: center;
   gap: 11px;
   width: 100%;
@@ -223,5 +224,26 @@ export default {
 
 .bookmark-row-btn.is-danger:hover {
   color: var(--sp-crimson);
+}
+@media (max-width: 600px) {
+  .bookmark-row {
+    min-height: 52px;
+    height: auto;
+    padding: 6px 8px;
+    gap: 8px;
+  }
+
+  .bookmark-row-host {
+    display: none;
+  }
+
+  .bookmark-row-actions {
+    opacity: 1;
+  }
+
+  .bookmark-row-btn {
+    width: 28px;
+    height: 28px;
+  }
 }
 </style>

@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { NAlert, NButton, NButtonGroup, NCard, NEllipsis, NGrid, NGridItem, NImage, NImageGroup, NSpin, useDialog, useMessage } from 'naive-ui'
+import { NAlert, NButton, NButtonGroup, NCard, NEllipsis, NGrid, NGridItem, NImage, NImageGroup, NInput, NSpin, useDialog, useMessage } from 'naive-ui'
 import { onMounted, ref } from 'vue'
 import { deletes, getList } from '@/api/system/file'
+import { edit as editItemIcon, getListByGroupId, getSiteFavicon } from '@/api/panel/itemIcon'
+import { getList as getIconGroups } from '@/api/panel/itemIconGroup'
 import { set as savePanelConfig } from '@/api/panel/userConfig'
 import { RoundCardModal, SvgIcon } from '@/components/common'
 import { copyToClipboard, timeFormat } from '@/utils/cmn'
@@ -18,6 +20,10 @@ const ms = useMessage()
 const dialog = useDialog()
 const panelStore = usePanelState()
 const loading = ref(false)
+const faviconUrl = ref('')
+const faviconLoading = ref(false)
+const bulkLoading = ref(false)
+const bulkProgress = ref('')
 const infoModalState = ref<InfoModalState>({
   show: false,
   title: '',
@@ -29,6 +35,78 @@ async function getFileList() {
   const { data } = await getList<Common.ListResponse<File.Info[]>>()
   imageList.value = data.list
   loading.value = false
+}
+
+async function fetchFavicon() {
+  const url = faviconUrl.value.trim()
+  if (!url) {
+    ms.warning(t('apps.uploadsFileManager.enterUrl'))
+    return
+  }
+  faviconLoading.value = true
+  try {
+    const { code, msg } = await getSiteFavicon<{ iconUrl: string }>(url)
+    if (code === 0) {
+      faviconUrl.value = ''
+      await getFileList()
+      ms.success(t('apps.uploadsFileManager.fetchSuccess'))
+    }
+    else {
+      ms.error(msg || t('apps.uploadsFileManager.fetchFailed'))
+    }
+  }
+  catch {
+    ms.error(t('apps.uploadsFileManager.fetchFailed'))
+  }
+  finally {
+    faviconLoading.value = false
+  }
+}
+
+async function fetchAllItemIcons() {
+  if (bulkLoading.value)
+    return
+  bulkLoading.value = true
+  bulkProgress.value = ''
+  let total = 0
+  let success = 0
+  let failed = 0
+  try {
+    const groupsResponse = await getIconGroups<Common.ListResponse<Panel.ItemIconGroup[]>>()
+    const groups = groupsResponse.data?.list || []
+    const items: Panel.ItemInfo[] = []
+    for (const group of groups) {
+      const response = await getListByGroupId<Common.ListResponse<Panel.ItemInfo[]>>(group.id)
+      items.push(...(response.data?.list || []))
+    }
+    total = items.filter(item => Boolean(item.url)).length
+    for (const item of items) {
+      if (!item.url)
+        continue
+      bulkProgress.value = `${success + failed}/${total}`
+      try {
+        const favicon = await getSiteFavicon<{ iconUrl: string }>(item.url)
+        if (favicon.code !== 0 || !favicon.data?.iconUrl) {
+          failed++
+          continue
+        }
+        const result = await editItemIcon({ ...item, icon: { itemType: 2, src: favicon.data.iconUrl } })
+        result.code === 0 ? success++ : failed++
+      }
+      catch {
+        failed++
+      }
+    }
+    await getFileList()
+    ms.success(`${t('apps.uploadsFileManager.bulkSuccess')}: ${success}, ${t('apps.uploadsFileManager.bulkFailed')}: ${failed}`)
+  }
+  catch {
+    ms.error(t('apps.uploadsFileManager.fetchFailed'))
+  }
+  finally {
+    bulkLoading.value = false
+    bulkProgress.value = ''
+  }
 }
 
 async function copyImageUrl(text: string) {
@@ -89,6 +167,15 @@ onMounted(() => {
     <NAlert type="info" :bordered="false">
       {{ $t('apps.uploadsFileManager.alertText') }}
     </NAlert>
+    <div class="flex items-center gap-2 mt-2">
+      <NInput v-model:value="faviconUrl" :placeholder="$t('apps.uploadsFileManager.urlPlaceholder')" clearable @keyup.enter="fetchFavicon" />
+      <NButton type="primary" :loading="faviconLoading" @click="fetchFavicon">
+        {{ $t('apps.uploadsFileManager.fetchFavicon') }}
+      </NButton>
+      <NButton secondary :loading="bulkLoading" @click="fetchAllItemIcons">
+        {{ bulkLoading && bulkProgress ? `${$t('apps.uploadsFileManager.fetchAll') } (${bulkProgress})` : $t('apps.uploadsFileManager.fetchAll') }}
+      </NButton>
+    </div>
     <div class="flex justify-center mt-2">
       <div v-if="imageList.length === 0 && !loading" class="flex">
         {{ $t('apps.uploadsFileManager.nothingText') }}

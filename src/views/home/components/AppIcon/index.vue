@@ -44,7 +44,7 @@ const textColor = computed(() => {
       :style="{ background: itemInfo?.icon?.backgroundColor || defaultBackground }"
     >
       <div class="tile-detail-icon">
-        <ItemIcon :item-icon="itemInfo?.icon" force-background="transparent" :size="36" />
+        <ItemIcon :item-icon="itemInfo?.icon" :fallback-url="itemInfo?.url" force-background="transparent" :size="36" />
       </div>
       <div class="tile-detail-text" :style="{ color: (iconTextColor === '#ffffff') ? textColor : iconTextColor }">
         <div class="tile-detail-title">
@@ -59,7 +59,7 @@ const textColor = computed(() => {
     <!-- 极简(小)图标（APP） -->
     <div v-if="iconStyleValue !== PanelPanelConfigStyleEnum.info" class="tile-compact">
       <div class="tile-compact-surface">
-        <ItemIcon :item-icon="itemInfo?.icon" force-background="transparent" :size="36" />
+        <ItemIcon :item-icon="itemInfo?.icon" :fallback-url="itemInfo?.url" force-background="transparent" :size="36" />
       </div>
       <div v-if="!iconTextIconHideTitle" class="tile-compact-title">
         {{ itemInfo?.title }}
@@ -70,6 +70,7 @@ const textColor = computed(() => {
 
 <style scoped>
 .app-icon {
+  min-width: 0;
   user-select: none;
 }
 
@@ -155,6 +156,7 @@ const textColor = computed(() => {
 }
 
 .tile-detail-text {
+  flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -177,5 +179,17 @@ const textColor = computed(() => {
   opacity: .78;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+@media (max-width: 480px) {
+  .tile-detail {
+    gap: 9px;
+    min-height: 72px;
+    padding: 9px 10px;
+  }
+
+  .tile-detail-icon {
+    width: 48px;
+    height: 48px;
+  }
 }
 </style>
