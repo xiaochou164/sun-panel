@@ -6,7 +6,6 @@ import { AppIcon, AppStarter, BookmarkRow, EditItem } from './components'
 import { Clock, SearchBox, SystemMonitor } from '@/components/deskModule'
 import { LineIcon } from '@/components/common'
 import { deletes, edit as editItemApi, getListByGroupId, saveSort } from '@/api/panel/itemIcon'
-import { logout } from '@/api'
 import { edit as editGroupApi, getList as getGroupList } from '@/api/panel/itemIconGroup'
 
 import { bookmarkToPanelItem, createBookmarkFolder, deleteBookmark, deleteBookmarkFolder, exportBookmarks, importBookmarks, listBookmarkFolders, listBookmarkTags, listBookmarks, updateBookmark, updateBookmarkFolder } from '@/api/bookmarks'
@@ -53,8 +52,11 @@ const viewMode = ref<Panel.GroupType>('website')
 const bookmarkTags = ref<string[]>([])
 const selectedBookmarkTag = ref('')
 const selectedBookmarkFolder = ref('')
+const bookmarkFavoriteOnly = ref(false)
+const bookmarkSort = ref<'default' | 'newest' | 'oldest' | 'title'>('default')
 const bookmarkImportInput = ref<HTMLInputElement | null>(null)
 const bookmarkImporting = ref(false)
+const bookmarkImportConflict = ref<'skip' | 'update' | 'duplicate'>('skip')
 
 const renameModalShow = ref(false)
 const renameTitle = ref('')
@@ -96,13 +98,20 @@ const filterGroups = computed<ItemGroup[]>(() => {
   const tag = selectedBookmarkTag.value
   const folder = selectedBookmarkFolder.value
   const scopedSource = folder ? source.filter(group => String(group.id) === folder) : source
-  if (!keyword && !tag)
+  if (!keyword && !tag && !bookmarkFavoriteOnly.value && bookmarkSort.value === 'default')
     return scopedSource
   return scopedSource
     .map(group => ({ ...group, items: (group.items ?? []).filter(item => {
       const matchesKeyword = !keyword || matchItem(item, keyword)
       const matchesTag = !tag || (item.tags ?? []).some(itemTag => itemTag === tag)
-      return matchesKeyword && matchesTag
+      const matchesFavorite = !bookmarkFavoriteOnly.value || Boolean(item.favorite || item.pinned)
+      return matchesKeyword && matchesTag && matchesFavorite
+    }).sort((a, b) => {
+      if (bookmarkSort.value === 'title')
+        return String(a.title || '').localeCompare(String(b.title || ''), 'zh-CN')
+      const aTime = new Date(a.updateTime || a.createTime || 0).getTime()
+      const bTime = new Date(b.updateTime || b.createTime || 0).getTime()
+      return bookmarkSort.value === 'oldest' ? aTime - bTime : bTime - aTime
     }) }))
     .filter(group => (group.items ?? []).length > 0)
 })
@@ -218,18 +227,18 @@ function getFolderArray(data: Bookmark.FolderListData | Bookmark.Folder[] | unde
   return data?.list ?? data?.items ?? data?.folders ?? []
 }
 
-async function handleBookmarkExport(format: 'json' | 'html' = 'json') {
+async function handleBookmarkExport(format: 'json' | 'html' | 'csv' = 'json') {
   try {
     const response = await exportBookmarks(format)
     if (response.code !== 0)
       throw new Error(response.msg)
-    const isHtml = format === 'html'
-    const content = isHtml ? String((response.data as any)?.content ?? '') : JSON.stringify(response.data ?? {}, null, 2)
-    const blob = new Blob([content], { type: isHtml ? 'text/html;charset=utf-8' : 'application/json;charset=utf-8' })
+    const isText = format === 'html' || format === 'csv'
+    const content = isText ? String((response.data as any)?.content ?? '') : JSON.stringify(response.data ?? {}, null, 2)
+    const blob = new Blob([content], { type: format === 'html' ? 'text/html;charset=utf-8' : format === 'csv' ? 'text/csv;charset=utf-8' : 'application/json;charset=utf-8' })
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
-    link.download = `sun-panel-bookmarks-${new Date().toISOString().slice(0, 10)}.${isHtml ? 'html' : 'json'}`
+    link.download = `sun-panel-bookmarks-${new Date().toISOString().slice(0, 10)}.${format}`
     link.click()
     URL.revokeObjectURL(url)
     ms.success('收藏已导出')
@@ -252,8 +261,9 @@ async function handleBookmarkImport(event: Event) {
   bookmarkImporting.value = true
   try {
     const text = await file.text()
-    const payload = /\.html?$/i.test(file.name) || file.type.includes('html') ? text : JSON.parse(text)
-    const response = await importBookmarks(payload)
+    const isTextPayload = /\.(html?|csv)$/i.test(file.name) || file.type.includes('html') || file.type.includes('csv')
+    const payload = isTextPayload ? text : JSON.parse(text)
+    const response = await importBookmarks(payload, bookmarkImportConflict.value)
     if (response.code !== 0)
       throw new Error(response.msg)
     const stats = response.data as { imported?: number, skipped?: number, failed?: number } | undefined
@@ -265,7 +275,7 @@ async function handleBookmarkImport(event: Event) {
     await loadBookmarkTags()
   }
   catch {
-    ms.error('收藏导入失败，请选择有效的 JSON 文件')
+    ms.error('收藏导入失败，请选择有效的 JSON、HTML 或 CSV 文件')
   }
   finally {
     bookmarkImporting.value = false
@@ -290,12 +300,17 @@ async function loadBookmarkTags() {
 
 async function loadWebpageBookmarks(fallbackGroups: ItemGroup[]) {
   try {
-    // Use direct same-origin reads here so public and logged-in visits both
-    // receive the compatibility API payload (the request wrapper may race
-    // auth initialization on the first page load).
+    // Keep these reads same-origin, but forward the current session token.
+    // Without the header the compatibility API correctly returns an empty
+    // public view, even when the user is already logged in.
+    const headers: Record<string, string> = {}
+    if (authStore.token) {
+      headers.Authorization = `Bearer ${authStore.token}`
+      headers.token = authStore.token
+    }
     const [folderResponse, bookmarkResponse] = await Promise.all([
-      fetch(`/api/bookmark-folders?limit=200&_=${Date.now()}`, { cache: 'no-store' }).then(response => response.json()),
-      fetch(`/api/bookmarks?limit=200&_=${Date.now()}`, { cache: 'no-store' }).then(response => response.json()),
+      fetch(`/api/bookmark-folders?limit=200&_=${Date.now()}`, { cache: 'no-store', headers }).then(response => response.json()),
+      fetch(`/api/bookmarks?limit=200&_=${Date.now()}`, { cache: 'no-store', headers }).then(response => response.json()),
     ])
     if (folderResponse.code !== 0 || bookmarkResponse.code !== 0)
       return
@@ -704,24 +719,6 @@ function handleNetworkSelect(key: string | number) {
   ms.success(mode === PanelStateNetworkModeEnum.lan ? t('panelHome.changeToLanModelSuccess') : t('panelHome.changeToWanModelSuccess'))
 }
 
-const starterUserOptions = computed(() => [
-  { label: authStore.userInfo?.name || authStore.userInfo?.username || t('settingUserInfo.account'), key: 'account' },
-  { type: 'divider', key: 'divider' },
-  { label: t('settingUserInfo.logout'), key: 'logout' },
-])
-
-async function handleStarterUserSelect(key: string | number) {
-  if (key === 'account') {
-    settingModalShow.value = true
-    return
-  }
-  if (key !== 'logout')
-    return
-  try { await logout() } catch { /* local session is cleared even when the request is unavailable */ }
-  authStore.removeToken()
-  await router.push('/login')
-}
-
 // Bing 壁纸轮换逻辑
 let rotateTimer: any = null
 const bingImages = ref<string[]>([])
@@ -744,7 +741,8 @@ async function startBingRotation() {
       currentBingIndex.value = startIndex
       if (bingImages.value[startIndex] !== currentUrl)
         panelState.panelConfig.backgroundImageSrc = bingImages.value[startIndex]
-      const interval = (panelState.panelConfig.bingAutoRotateInterval || 60) * 60 * 1000
+      const configuredInterval = Number(panelState.panelConfig.bingAutoRotateInterval)
+      const interval = (Number.isFinite(configuredInterval) ? Math.max(1, Math.floor(configuredInterval)) : 60) * 60 * 1000
       rotateTimer = setInterval(() => {
         currentBingIndex.value = (currentBingIndex.value + 1) % bingImages.value.length
         panelState.panelConfig.backgroundImageSrc = bingImages.value[currentBingIndex.value]
@@ -763,12 +761,12 @@ function stopBingRotation() {
   }
 }
 
-watch(() => panelState.panelConfig.bingAutoRotate, (newVal) => {
-  if (newVal)
+watch(() => panelState.panelConfig.bingAutoRotate, () => {
+  if (panelState.panelConfig.bingAutoRotate)
     startBingRotation()
   else
     stopBingRotation()
-})
+}, { immediate: true })
 
 watch(() => panelState.panelConfig.bingAutoRotateInterval, (newVal) => {
   if (panelState.panelConfig.bingAutoRotate)
@@ -877,18 +875,6 @@ function handWindowIframeIdLoad() {
             >
               <LineIcon :name="allCollapsed ? 'maximize-2' : 'minimize-2'" :size="15" />
             </button>
-            <NDropdown
-              v-if="isLoggedIn"
-              trigger="click"
-              placement="bottom-end"
-              :options="starterUserOptions"
-              @select="handleStarterUserSelect"
-            >
-              <button type="button" class="sp-starter-user" :title="authStore.userInfo?.name || authStore.userInfo?.username || $t('settingUserInfo.account')" :aria-label="$t('settingUserInfo.account')">
-                <LineIcon name="user-round" :size="15" />
-                <span>{{ authStore.userInfo?.name || authStore.userInfo?.username }}</span>
-              </button>
-            </NDropdown>
             <button v-if="isLoggedIn" type="button" class="sp-tool-btn" :title="$t('appLauncher.title')" :aria-label="$t('appLauncher.title')" @click="settingModalShow = true">
               <LineIcon name="settings" :size="15" />
             </button>
@@ -906,15 +892,36 @@ function handWindowIframeIdLoad() {
               <option v-for="folder in webpageGroups" :key="folder.id" :value="String(folder.id)">{{ folder.title }}</option>
             </select>
           </label>
+          <label class="sp-bookmark-folder-select">
+            <span>排序</span>
+            <select v-model="bookmarkSort">
+              <option value="default">默认</option>
+              <option value="newest">最新</option>
+              <option value="oldest">最早</option>
+              <option value="title">标题</option>
+            </select>
+          </label>
+          <button type="button" class="sp-bookmark-action" :class="{ active: bookmarkFavoriteOnly }" @click="bookmarkFavoriteOnly = !bookmarkFavoriteOnly">
+            仅收藏
+          </button>
           <span class="sp-bookmark-current-tag">当前标签：{{ selectedBookmarkTag || '全部' }}</span>
           <button v-for="tag in bookmarkTags" :key="tag" type="button" class="sp-bookmark-tag" :class="{ active: selectedBookmarkTag === tag }" @click="selectedBookmarkTag = selectedBookmarkTag === tag ? '' : tag">
             {{ tag }}
           </button>
           <button v-if="isLoggedIn" type="button" class="sp-bookmark-action" @click="createBookmarkFolderFromToolbar">新建文件夹</button>
           <button type="button" class="sp-bookmark-action" :disabled="bookmarkImporting" @click="openBookmarkImport">导入</button>
+          <label class="sp-bookmark-folder-select">
+            <span>重复项</span>
+            <select v-model="bookmarkImportConflict">
+              <option value="skip">跳过</option>
+              <option value="update">更新</option>
+              <option value="duplicate">保留重复</option>
+            </select>
+          </label>
           <button type="button" class="sp-bookmark-action" @click="handleBookmarkExport('json')">导出 JSON</button>
           <button type="button" class="sp-bookmark-action" @click="handleBookmarkExport('html')">导出 HTML</button>
-          <input ref="bookmarkImportInput" type="file" accept="application/json,.json,text/html,.html,.htm" hidden @change="handleBookmarkImport">
+          <button type="button" class="sp-bookmark-action" @click="handleBookmarkExport('csv')">导出 CSV</button>
+          <input ref="bookmarkImportInput" type="file" accept="application/json,.json,text/html,.html,.htm,text/csv,.csv" hidden @change="handleBookmarkImport">
         </div>
 
         <!-- 主视觉 -->
@@ -1204,7 +1211,7 @@ html {
 .sp-topbar {
   order: 2;
   display: grid;
-  grid-template-columns: auto minmax(0, 560px) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
@@ -1340,7 +1347,7 @@ html {
 
 .sp-search-wrap {
   width: 100%;
-  max-width: 560px;
+  max-width: none;
   justify-self: center;
 }
 
