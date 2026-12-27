@@ -26,6 +26,41 @@ declare namespace Bookmark {
     sort?: number
   }
 
+  /** A node returned by chrome.bookmarks.getTree(). */
+  interface ChromeTreeNode {
+    id: string
+    parentId?: string
+    type?: 'folder' | 'bookmark'
+    title?: string
+    url?: string
+    dateAdded?: number
+    dateLastUsed?: number
+    dateGroupModified?: number
+    index?: number
+    children?: ChromeTreeNode[]
+  }
+
+  /** Backwards-compatible generic name for browser bookmark tree nodes. */
+  type TreeNode = ChromeTreeNode
+
+  interface SyncSummary {
+    imported?: number
+    skipped?: number
+    updated?: number
+    folders?: number
+    bookmarks?: number
+    [key: string]: unknown
+  }
+
+  interface ChromeTreeResponse {
+    deviceId: string
+    revision: number
+    clientRevision: number
+    tree: ChromeTreeNode | ChromeTreeNode[]
+    roots?: ChromeTreeNode[]
+    nodes?: ChromeTreeNode[]
+  }
+
   interface ListData {
     list?: Info[]
     items?: Info[]

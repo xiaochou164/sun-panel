@@ -68,5 +68,39 @@ describe('bookmarks API', () => {
     expect(exported.body.data.content).toContain('<A HREF="https://example.com"')
     expect(exported.body.data.content).toContain('\n')
     expect(exported.body.data.content).not.toContain('\\n')
+   })
+
+  it('round-trips a Chrome bookmark tree and exposes incremental changes', async () => {
+    const environment = env()
+    const setup = await request(environment, '/api/setup', json({ username: 'chrome-sync@example.com', password: 'correct horse battery staple' }))
+    const token = setup.body.data.token
+    const saved = await request(environment, '/api/bookmarks/tree', json({ deviceId: 'laptop', clientRevision: 3, tree: {
+      id: '0', type: 'folder', title: 'root', children: [{ id: '1', type: 'folder', title: 'Reading', children: [{ id: '2', title: 'Example', url: 'https://example.com', index: 0 }] }],
+    } }, token))
+    expect(saved.body.code).toBe(0)
+    expect(saved.body.data.tree.children[0].children[0]).toMatchObject({ id: '2', title: 'Example', url: 'https://example.com' })
+    const listed = await request(environment, '/api/bookmarks/tree?deviceId=laptop', { headers: { Authorization: `Bearer ${token}` } })
+    expect(listed.body.data.nodes).toHaveLength(3)
+    expect(listed.body.data.clientRevision).toBe(3)
+    const delta = await request(environment, '/api/bookmarks/sync?deviceId=laptop&since=0', { headers: { Authorization: `Bearer ${token}` } })
+    expect(delta.body.data.changes).toHaveLength(3)
   })
-})
+
+  it('preserves nested folders, ordering and non-http Chrome bookmark URLs', async () => {
+    const environment = env()
+    const setup = await request(environment, '/api/setup', json({ username: 'chrome-tree@example.com', password: 'correct horse battery staple' }))
+    const token = setup.body.data.token
+    const saved = await request(environment, '/api/bookmarks/tree', json({ deviceId: 'desktop', tree: {
+      id: '0', type: 'folder', title: '', children: [
+        { id: '1', type: 'folder', title: '书签栏', index: 0, children: [
+          { id: '2', type: 'folder', title: '工具', index: 0, children: [
+            { id: '3', title: '本地文档', url: 'file:///Users/example/readme.md', index: 0 },
+            { id: '4', title: 'FTP', url: 'ftp://example.com/pub', index: 1 },
+          ] },
+        ] },
+      ],
+    } }, token))
+    expect(saved.body.code).toBe(0)
+    expect(saved.body.data.tree.children[0].children[0].children[1]).toMatchObject({ id: '4', url: 'ftp://example.com/pub', index: 1 })
+  })
+ })

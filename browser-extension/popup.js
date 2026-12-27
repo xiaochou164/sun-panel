@@ -20,7 +20,7 @@ async function loadSettings() {
   if (!settings.token)
     setStatus('请先在“连接设置”中填写 API Token。', true)
   try {
-    const response = await fetch(`${settings.base.replace(/\\/$/, '')}/api/bookmark-folders`, {
+    const response = await fetch(`${settings.base.replace(/\/$/, '')}/api/bookmark-folders`, {
       headers: { Authorization: `Bearer ${settings.token}` },
     })
     if (!response.ok)
@@ -43,7 +43,7 @@ $('clear-token').addEventListener('click', async () => {
 })
 
 $('save').addEventListener('click', async () => {
-  const base = $('base').value.trim().replace(/\\/$/, '')
+  const base = $('base').value.trim().replace(/\/$/, '')
   const token = $('token').value.trim()
   const url = $('url').value.trim()
   if (!base || !token || !url) {
@@ -77,6 +77,59 @@ $('save').addEventListener('click', async () => {
   }
   finally {
     $('save').disabled = false
+  }
+})
+
+$('sync').addEventListener('click', async () => {
+  const base = $('base').value.trim().replace(/\/$/, '')
+  const token = $('token').value.trim()
+  if (!base || !token) {
+    setStatus('请填写地址和 API Token。', true)
+    return
+  }
+  await chrome.storage.local.set({ base, token })
+  $('sync').disabled = true
+  setStatus('正在同步浏览器书签…')
+  try {
+    const result = await chrome.runtime.sendMessage({ type: 'sync-bookmarks' })
+    if (!result?.ok)
+      throw new Error(result?.error || '同步失败')
+    const summary = result.data || {}
+    const nodeCount = Array.isArray(summary.nodes) ? summary.nodes.length : 0
+    setStatus(`同步完成：${nodeCount} 个书签节点，版本 ${summary.revision || 0}。`)
+  }
+  catch (error) {
+    setStatus(`同步失败：${error.message}`, true)
+  }
+  finally {
+    $('sync').disabled = false
+  }
+})
+
+$('restore').addEventListener('click', async () => {
+  const base = $('base').value.trim().replace(/\/$/, '')
+  const token = $('token').value.trim()
+  if (!base || !token) {
+    setStatus('请填写地址和 API Token。', true)
+    return
+  }
+  if (!confirm('这会让 Chrome 书签内容以 Sun-Panel 为准，并删除目标目录中未包含的书签。确定继续吗？'))
+    return
+  await chrome.storage.local.set({ base, token })
+  $('restore').disabled = true
+  setStatus('正在从 Sun-Panel 恢复书签…')
+  try {
+    const result = await chrome.runtime.sendMessage({ type: 'restore-bookmarks' })
+    if (!result?.ok)
+      throw new Error(result?.error || '恢复失败')
+    const summary = result.data || {}
+    setStatus(`恢复完成：新增 ${summary.created || 0}，更新 ${summary.updated || 0}，删除 ${summary.removed || 0}。`)
+  }
+  catch (error) {
+    setStatus(`恢复失败：${error.message}`, true)
+  }
+  finally {
+    $('restore').disabled = false
   }
 })
 

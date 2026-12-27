@@ -11,3 +11,4 @@ details { margin-top: 12px; padding-top: 8px; border-top: 1px solid #dce2e8; }
 summary { color: #53606d; cursor: pointer; font-size: 12px; }
 #status { min-height: 18px; margin: 9px 0 0; color: #2f855a; font-size: 12px; }
 #status.error { color: #c53030; }
+#restore { color: #9b2c2c; background: #fed7d7; }

@@ -174,7 +174,13 @@ api.use('*', async (c, next) => {
   if (c.req.method === 'OPTIONS')
     return next()
   const origin = c.req.header('Origin')
-  if (origin && origin !== new URL(c.req.url).origin)
+  const localDevOrigin = origin ? /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin) : false
+  const trustedOrigin = !origin
+    || origin === new URL(c.req.url).origin
+    || origin === 'https://home.sundays.ink'
+    || origin.startsWith('chrome-extension://')
+    || localDevOrigin
+  if (!trustedOrigin)
     return failure(c, 1005, 'Cross-origin request denied')
   await next()
 })
@@ -848,18 +854,23 @@ api.get('/openness/getDisclaimer', async c => success(c, (await first<{ config_v
 api.get('/openness/getAboutDescription', async c => success(c, (await first<{ config_value: string }>(c.env, 'SELECT config_value FROM system_settings WHERE config_name = ?', 'web_about_description'))?.config_value ?? ''))
 
 api.get('/openness/bingWallpaper', async (c) => {
-  const n = Math.min(8, Math.max(1, Number(c.req.query('n') || 1)))
-  const controller = new AbortController(); const timeout = setTimeout(() => controller.abort(), 8000)
-  try {
-    const response = await fetch(`https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=${n}&mkt=zh-CN`, { signal: controller.signal, headers: { 'User-Agent': 'Sun-Panel/Cloudflare' } })
-    if (!response.ok)
-      return failure(c, -1, '获取 Bing 壁纸失败')
-    const data = await response.json() as { images?: Array<{ url?: string }> }
-    const urls = (data.images ?? []).map((image: { url?: string }) => image.url ? `https://www.bing.com${image.url}` : '').filter(Boolean)
-    return success(c, { urls, url: urls[0] ?? '' })
+  const requestedCount = Number(c.req.query('n') || 1)
+  const n = Number.isFinite(requestedCount) ? Math.min(8, Math.max(1, Math.floor(requestedCount))) : 1
+  for (const host of ['https://www.bing.com', 'https://cn.bing.com']) {
+    const controller = new AbortController(); const timeout = setTimeout(() => controller.abort(), 8000)
+    try {
+      const response = await fetch(`${host}/HPImageArchive.aspx?format=js&idx=0&n=${n}&mkt=zh-CN`, { signal: controller.signal, headers: { 'User-Agent': 'Sun-Panel/Cloudflare', 'Accept': 'application/json' } })
+      if (!response.ok)
+        continue
+      const data = await response.json() as { images?: Array<{ url?: string }> }
+      const urls = (data.images ?? []).map((image: { url?: string }) => image.url ? `${host}${image.url}` : '').filter(Boolean)
+      if (urls.length)
+        return success(c, { urls, url: urls[0] })
+    }
+    catch { /* Try the alternate Bing host. */ }
+    finally { clearTimeout(timeout) }
   }
-  catch { return failure(c, -1, '获取 Bing 壁纸失败') }
-  finally { clearTimeout(timeout) }
+  return failure(c, -1, '获取 Bing 壁纸失败')
 })
 
 api.post('/system/monitor/getAll', c => success(c, { runtime: 'cloudflare-workers', capabilities: { hostMonitor: false } }))

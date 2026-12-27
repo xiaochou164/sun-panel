@@ -31,7 +31,8 @@ async function dynamicResource(request: Request, env: Env): Promise<Response | n
 
 function corsOrigin(request: Request) {
   const origin = request.headers.get('Origin') || ''
-  if (origin === 'https://home.sundays.ink' || origin.startsWith('chrome-extension://'))
+  const localDevOrigin = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)
+  if (origin === 'https://home.sundays.ink' || origin.startsWith('chrome-extension://') || localDevOrigin)
     return origin
   return ''
 }
