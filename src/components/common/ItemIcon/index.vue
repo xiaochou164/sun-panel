@@ -11,7 +11,7 @@ interface Prop {
 }
 
 const props = withDefaults(defineProps<Prop>(), { size: 70 })
-const defaultBackground = '#2a2a2a6b'
+const defaultBackground = 'rgba(30, 41, 59, 0.22)'
 const defaultStyle = ref({
   width: `${props.size}px`,
   height: `${props.size}px`,
@@ -32,6 +32,7 @@ const fallbackIconUrl = computed(() => {
   }
 })
 const displaySrc = computed(() => fallbackSrc.value || props.itemIcon?.src || '')
+const imageBackground = computed(() => props.forceBackground ?? props.itemIcon?.backgroundColor ?? 'transparent')
 const imageFailed = computed(() => {
   return props.itemIcon?.itemType === 2 && Boolean(props.itemIcon?.src) && failedSrc.value === props.itemIcon?.src && !fallbackSrc.value
 })
@@ -71,13 +72,13 @@ function handleImageError() {
               <SvgIcon style="font-size: 35px;" icon="majesticons-applications" />
             </NAvatar>
           </template>
-          <div v-else-if="fallbackSrc" :style="{ backgroundColor: (forceBackground ?? itemIcon?.backgroundColor) || defaultBackground, ...defaultStyle }" class="flex justify-center items-center">
+          <div v-else-if="fallbackSrc" :style="{ backgroundColor: imageBackground, ...defaultStyle }" class="flex justify-center items-center">
             <img :src="fallbackSrc" class="w-[35px] h-[35px]" referrerpolicy="no-referrer" @error="handleImageError">
           </div>
-          <div v-else-if="iconExt === 'svg' && !fallbackSrc" :style="{ backgroundColor: (forceBackground ?? itemIcon?.backgroundColor) || defaultBackground, ...defaultStyle }" class="flex justify-center items-center">
+          <div v-else-if="iconExt === 'svg' && !fallbackSrc" :style="{ backgroundColor: imageBackground, ...defaultStyle }" class="flex justify-center items-center">
             <img :src="displaySrc" class="w-[35px] h-[35px]" referrerpolicy="no-referrer" @error="handleImageError">
           </div>
-          <NImage v-else :style="{ backgroundColor: (forceBackground ?? itemIcon?.backgroundColor) || defaultBackground, ...defaultStyle }" :src="displaySrc" :img-props="{ referrerpolicy: 'no-referrer' }" preview-disabled @error="handleImageError" />
+          <NImage v-else :style="{ backgroundColor: imageBackground, ...defaultStyle }" :src="displaySrc" :img-props="{ referrerpolicy: 'no-referrer' }" preview-disabled @error="handleImageError" />
         </template>
 
         <template v-else-if="itemIcon?.itemType === 3">
