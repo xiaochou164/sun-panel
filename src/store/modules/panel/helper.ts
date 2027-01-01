@@ -40,6 +40,7 @@ export function defaultStatePanelConfig(): Panel.panelConfig {
     dateShow: true,
     uiRadius: 16,
     controlOpacity: 40,
+    iconBackgroundOpacity: 12,
     networkLabelPrimary: '默认链接',
     networkLabelSecondary: '内网链接',
   }

@@ -414,6 +414,7 @@
       "langEnSub": "简体中文界面",
       "uiRadius": "Global radius",
       "controlOpacity": "Control opacity",
+      "iconBackgroundOpacity": "Icon background opacity",
       "cleanCanvas": "Clean canvas",
       "cleanCanvasDesc": "Hide wallpaper, use solid background",
       "maskLight": "Light mask",

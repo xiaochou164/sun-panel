@@ -414,6 +414,7 @@
       "langEnSub": "English interface",
       "uiRadius": "全局圆角",
       "controlOpacity": "控件透明度",
+      "iconBackgroundOpacity": "图标背景透明度",
       "cleanCanvas": "纯净画布",
       "cleanCanvasDesc": "隐藏壁纸，使用纯色背景",
       "maskLight": "亮色遮罩",

@@ -96,6 +96,8 @@ declare namespace Panel {
         uiRadius?:number
         /** control surface opacity, 0-100 */
         controlOpacity?:number
+        /** fallback/text icon background opacity, 0-100 */
+        iconBackgroundOpacity?:number
         networkLabelPrimary?:string
         networkLabelSecondary?:string
     }
@@ -110,4 +112,3 @@ declare namespace Panel {
         itemIconGroupId:number
     }
 }
-

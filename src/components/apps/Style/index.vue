@@ -9,7 +9,6 @@ import { PanelPanelConfigStyleEnum } from '@/enums/panel'
 import { t } from '@/locales'
 import { useModuleConfig } from '@/store/modules'
 
-import SvgSrcBaidu from '@/assets/search_engine_svg/baidu.svg'
 import SvgSrcBing from '@/assets/search_engine_svg/bing.svg'
 import SvgSrcGoogle from '@/assets/search_engine_svg/google.svg'
 
@@ -28,7 +27,6 @@ const showManageSearchEngineModal = ref(false)
 
 const defaultSearchEngineList = ref<DeskModule.SearchBox.SearchEngine[]>([
   { iconSrc: SvgSrcGoogle, title: 'Google', url: 'https://www.google.com/search?q=%s' },
-  { iconSrc: SvgSrcBaidu, title: 'Baidu', url: 'https://www.baidu.com/s?wd=%s' },
   { iconSrc: SvgSrcBing, title: 'Bing', url: 'https://www.bing.com/search?q=%s' },
 ])
 
@@ -85,6 +83,13 @@ function clamp(value: number | undefined, min: number, max: number, fallback: nu
   return Math.min(max, Math.max(min, Math.round(numeric)))
 }
 
+function normalizeBingInterval(value: string) {
+  const interval = Number(value)
+  panelState.panelConfig.bingAutoRotateInterval = Number.isFinite(interval)
+    ? Math.max(1, Math.floor(interval))
+    : 60
+}
+
 watch(panelState.panelConfig, () => {
   if (!isSaveing.value) {
     isSaveing.value = true
@@ -137,6 +142,9 @@ function openManageSearchEngines() {
       const savedEngines = data.searchEngineList || []
       const customEngines = savedEngines.filter((e: any) => e.isCustom)
       data.searchEngineList = [...defaultSearchEngineList.value, ...customEngines]
+      const defaultCurrent = defaultSearchEngineList.value.find(e => e.title === data.currentSearchEngine?.title)
+      if (defaultCurrent)
+        data.currentSearchEngine = defaultCurrent
       searchBoxState.value = data
     }
   })
@@ -210,6 +218,11 @@ onMounted(() => {
           <label class="sp-field-label">{{ $t('ange.settings.controlOpacity') }}</label>
           <div class="sp-field-value">{{ panelState.panelConfig.controlOpacity }}%</div>
           <NSlider v-model:value="panelState.panelConfig.controlOpacity" :min="0" :max="100" :step="5" />
+        </div>
+        <div class="sp-field">
+          <label class="sp-field-label">{{ $t('ange.settings.iconBackgroundOpacity') }}</label>
+          <div class="sp-field-value">{{ panelState.panelConfig.iconBackgroundOpacity ?? 12 }}%</div>
+          <NSlider v-model:value="panelState.panelConfig.iconBackgroundOpacity" :min="0" :max="100" :step="1" />
         </div>
         <div class="sp-field">
           <label class="sp-field-label">{{ $t('ange.settings.cleanCanvas') }}</label>
@@ -291,7 +304,7 @@ onMounted(() => {
           size="small"
           :style="{ width: '110px' }"
           placeholder="60"
-          @update:value="(val: string) => panelState.panelConfig.bingAutoRotateInterval = Number(val) || 60"
+          @update:value="normalizeBingInterval"
         />
       </div>
     </section>

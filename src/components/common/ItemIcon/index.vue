@@ -2,6 +2,7 @@
 import { NAvatar, NImage } from 'naive-ui'
 import { computed, ref, watch, withDefaults } from 'vue'
 import { SvgIcon, SvgIconOnline } from '@/components/common'
+import { usePanelState } from '@/store'
 
 interface Prop {
   itemIcon?: Panel.ItemIcon | null
@@ -11,7 +12,7 @@ interface Prop {
 }
 
 const props = withDefaults(defineProps<Prop>(), { size: 70 })
-const defaultBackground = 'rgba(30, 41, 59, 0.22)'
+const panelState = usePanelState()
 const defaultStyle = ref({
   width: `${props.size}px`,
   height: `${props.size}px`,
@@ -32,6 +33,7 @@ const fallbackIconUrl = computed(() => {
   }
 })
 const displaySrc = computed(() => fallbackSrc.value || props.itemIcon?.src || '')
+const defaultBackground = computed(() => `rgba(30, 41, 59, ${Math.max(0, Math.min(100, Number(panelState.panelConfig.iconBackgroundOpacity ?? 12))) / 100})`)
 const imageBackground = computed(() => props.forceBackground ?? props.itemIcon?.backgroundColor ?? 'transparent')
 const imageFailed = computed(() => {
   return props.itemIcon?.itemType === 2 && Boolean(props.itemIcon?.src) && failedSrc.value === props.itemIcon?.src && !fallbackSrc.value
@@ -82,7 +84,7 @@ function handleImageError() {
         </template>
 
         <template v-else-if="itemIcon?.itemType === 3">
-          <NAvatar :size="props.size" :style="{ backgroundColor: (forceBackground ?? itemIcon?.backgroundColor) || defaultBackground }">
+            <NAvatar :size="props.size" :style="{ backgroundColor: (forceBackground ?? itemIcon?.backgroundColor) || defaultBackground }">
             <SvgIconOnline style="font-size: 35px;" :icon="itemIcon.text" />
           </NAvatar>
         </template>
