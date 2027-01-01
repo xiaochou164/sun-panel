@@ -2,6 +2,7 @@ package openness
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"sun-panel/api/api_v1/common/apiReturn"
@@ -53,34 +54,56 @@ func (a *Openness) GetBingWallpaper(c *gin.Context) {
 		n = "1"
 	}
 	client := &http.Client{Timeout: 10 * time.Second}
-	apiURL := "https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=" + n + "&mkt=zh-CN"
-	req, err := http.NewRequest("GET", apiURL, nil)
-	if err != nil {
-		apiReturn.Error(c, "请求失败:"+err.Error())
-		return
-	}
-	req.Header.Set("User-Agent", "Mozilla/5.0")
-	resp, err := client.Do(req)
-	if err != nil {
-		apiReturn.Error(c, "获取 Bing 壁纸失败:"+err.Error())
-		return
-	}
-	defer resp.Body.Close()
-
-	body, _ := io.ReadAll(resp.Body)
 	var result struct {
 		Images []struct {
 			URL string `json:"url"`
 		} `json:"images"`
 	}
-	if err := json.Unmarshal(body, &result); err != nil || len(result.Images) == 0 {
-		apiReturn.Error(c, "解析 Bing 壁纸失败")
+	var lastErr error
+	imageHost := "https://www.bing.com"
+	for _, host := range []string{"https://www.bing.com", "https://cn.bing.com"} {
+		apiURL := host + "/HPImageArchive.aspx?format=js&idx=0&n=" + n + "&mkt=zh-CN"
+		req, err := http.NewRequest("GET", apiURL, nil)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		req.Header.Set("User-Agent", "Mozilla/5.0 (Sun-Panel)")
+		req.Header.Set("Accept", "application/json")
+		resp, err := client.Do(req)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		body, readErr := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if readErr != nil {
+			lastErr = readErr
+			continue
+		}
+		if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+			lastErr = fmt.Errorf("HTTP %s", resp.Status)
+			continue
+		}
+		if err = json.Unmarshal(body, &result); err != nil || len(result.Images) == 0 {
+			lastErr = err
+			continue
+		}
+		imageHost = host
+		break
+	}
+	if len(result.Images) == 0 {
+		if lastErr != nil {
+			apiReturn.Error(c, "获取 Bing 壁纸失败:"+lastErr.Error())
+		} else {
+			apiReturn.Error(c, "解析 Bing 壁纸失败")
+		}
 		return
 	}
 
 	urls := make([]string, len(result.Images))
 	for i, img := range result.Images {
-		urls[i] = "https://www.bing.com" + img.URL
+		urls[i] = imageHost + img.URL
 	}
 	apiReturn.SuccessData(c, gin.H{"urls": urls, "url": urls[0]})
 }

@@ -14,6 +14,7 @@ func InitOpenness(router *gin.RouterGroup) {
 		router.GET("loginConfig", api.LoginConfig)
 		router.GET("getDisclaimer", api.GetDisclaimer)
 		router.GET("getAboutDescription", api.GetAboutDescription)
+		router.GET("bingWallpaper", api.GetBingWallpaper)
 	}
 
 	// OpenAPI 资源端点（需 API Key 鉴权）
